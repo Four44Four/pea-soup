@@ -1,51 +1,76 @@
-# Sprint 1
+# Sprint 2
+ - Rename `run-pathfind` to `run-bfs-pathfind`
+    - Create `run-manhattan-greedy-walk` with the same API as `run-bfs-pathfind`
+    - Make a `run-pathfind` that does `run-manhattan-greedy-walk` first, then tries `run-bfs-pathfind` if the former fails
+    - Comment out `get-next-run-direction-single-target` ~~Figure out if `get-next-run-direction-single-target` even needs to exist~~
  - Use 16 bit ids for entities (65k entities max)
+ - Make the camera always be centered on you
+    - Remove dedicated camera controls (unify around WASD)
+ - Create config file with Lisp DSL that can spawn teams at specific places
+    - Create custom Lisp DSL parser
+    - Assign yourself to be on a team
+ - Create stupid AI for NPCs
+    1. They will attack adjacent enemies
+    2. They will heal adjacent allies
+    3. They will move towards damaged allies that are within 7x7 square of them
+    4. They will move towards enemies that are within 7x7 square of them
+    5. They will move around randomly
  - Implement an cache-friendly entity chunking system
- - Create temporary deterministic AIs that use a pathfind to enemies and heal/protect allies (while avoiding getting stuck)
+ - Create default AIs that use a pathfind to enemies and heal/protect allies (while avoiding getting stuck)
     - This is the default AI
-    - Use Bidirectional BFS for pathfinding
-       - Use the first cell of the shortest found path to move into (if neither target nor source are trapped)
-    - Deterministic AI heuristics:
-       - Directly adjacent:
-          - Prioritize attacking enemies no matter what
-          - Then prioritize healing allies
-       - 7x7 square:
-          - Prioritize moving towards healing damaged allies
-          - Then prioritize attacking weaker or equivalent enemies than yourself
-          - Then prioritize moving away from enemies when low health
-          - Then prioritize moving towards allies when low health
-       - 4 broad directions:
-          - Prioritize moving towards damaged allies
-          - Then prioritize moving towards weaker or equivalent enemies than yourself
-          - Then prioritize moving towards allies
-          - Then prioritize moving towards enemies
-          - Then prioritize random direction navigation
+    - Information that an entity has:
+       - Each direction square's entity navigability status:
+          - Has unnavigable entities
+          - Has navigable entities
+       - Each direction square's entity composition:
+          - Has no entities
+          - Has only ally entities
+          - Has only enemy entities
+          - Has ally and enemy entities
+       - Its own health bucket (`0-33`, `33-67`, `67-100`, `100`):
+       - 7x7 square around self
+          - Only care about floor, wall, ally entities, damaged ally entities, enemy entities, damaged enemy entities
+    - How to generate context for an entity:
+       - For each direction square:
+          - Iterate over all entities in this direction square (except source entity) to set:
+             - Entity composition (are there no entities, only allies, only enemies, or at least 1 of both ?)
+             - And dind closest entity in this direction square
+          - If there are no entities:
+             - Set that this direction square has **no** navigable entities
+          - Else:
+             - Do manhattan greedy walk pathfinding from source entity to closest entity in this direction square:
+                - If any match:
+                   - Set that this direction square **has** navigable entities
+                - Else:
+                   - Do bidirectional BFS pathfinding from source entity to all entities in this direction square:
+                      - If any match:
+                         - Set that this direction square **has** navigable entities
+                      - Else:
+                         - Set that this direction square has **no** navigable entities
+             - Save the next direction to move if the if the direction square **has** navigable entities
+          - Set health bucket based on source entity's actual health
+          - Set if there is any ally, or if there is any enemy, or if there is a damaged ally, or if there is a damaged enemy from 7x7 square centered on source entity (excluding source entity)
+          - Set if there is an enemy directly adjacent, or if there is a damaged ally directly adjacent
     - Deterministic AI rules:
        - If an enemy is directly adjacent:
           - Attack that enemy
-       - Else if your health >= 30 and a damaged ally is directly adjacent:
+       - Else if your health >= 33 and a damaged ally is directly adjacent:
           - Heal that ally
-       - Else if your health >= 30 and >= 1 ally that is damaged within the surrounding 7x7 square:
+       - Else if your health > 33 and >= 1 ally that is damaged within the surrounding 7x7 square:
           - Move towards closest ally's position
-       - Else if your health >= 30 and >= 1 enemies with a <= health is within the surrounding 7x7 square:
+       - Else if your health > 33 and >= 1 enemies that is damaged is within the surrounding 7x7 square:
           - Move towards closest enemy's position
-       - Else if your health < 30 and there is >= 1 enemies within the surrounding 7x7 square:
+       - Else if your health <= 33 and there is >= 1 enemies within the surrounding 7x7 square:
           - Move away from closest enemy's position
-       - Else if your health < 30 and there is >= 1 ally within the surrounding 7x7 square:
+       - Else if your health <= 33 and there is >= 1 ally within the surrounding 7x7 square:
           - Move towards closest ally's position
-       - Else if your health >= 30 and any direction has an ally that has <= 30 health:
-          - Move in that direction
-       - Else if your health >= 30 and any direction has an enemy with <= health than you:
-          - Move in that direction
-       - Else if any direction has an ally:
-          - Move in that direction
-       - Else if your health >= 30 and any direction has an enemy:
-          - Move in that direction
+       - Else if your health > 67 and any direction has an enemy and has a navigable entity:
+          - Move towards that enemy
+       - Else if any direction has an ally and has a navigable entity:
+          - Move towards that ally
        - Else:
           - Move in a random direction
- - Create config file with Lisp DSL that can spawn teams at specific places
-    - Create custom Lisp DSL parser
-# Sprint 2
+# Sprint 3
  - Create ego-centric neighborhood dump centered on any given entity
     - Should contain enough information to allow a movement, healing, or attack decision in the 4 directions to be made
     - Must only contain limited, discrete categories for each setting
@@ -54,15 +79,20 @@
        - Use a pathfind to get if any entity in a direction square is reachable (short circuit if any are and mark that direction as having a navigatable entity)
     - Record all things in a 7x7 grid around self
     - Context schema:
-       - 4x direction square enemy present status (can be `no_enemy`, `has_enemy`, `navigable_enemy`)
-       - 4x direction square ally present (can be `no_ally`, `has_ally`, `navigable_ally`)
+       - 4x direction square entity navigability status (can be `true`, `false`)
+       - 4x direction square entity composition (can be `no_entity`, `only_ally`, `only_enemy`, `both_ally_enemy`)
        - 1x self health buckets (`0-33`, `33-67`, `67-100`, `100`)
        - 1x self prev action choice (`move_up`, `move_down`, `move_left`, `move_right`, `attack_up`, `attack_down`, `attack_left`, `attack_right`, `heal_up`, `heal_down`, `heal_left`, `heal_right`)
-       - 49x surrounding tiles (`.`, `#`, `A`, `E`)
+       - 49x surrounding tiles (`.`, `#`, `A`, `S`, `E`, `R`)
+          - `.` -> floor
+          - `#` -> wall
+          - `A` -> ally entity
+          - `S` -> damaged ally entity
+          - `E` -> enemy entity
+          - `R` -> damaged enemy entity
  - Mount the ego-centric neighborhood dump onto the player to collect context+decision pairs whenever the player moves, heals, or attacks
     - Make each session output a different .json file (each json object instance is a "context" and "decision" object pair)
     - Output the .json files into a directory `training_dumps`
-# Sprint 3
  - Add training mechanism for the .json dumps into a gradient boosted decision tree .onnx model and replace the temporary deterministic entity AIs with a blackbox model decision
     - Togglable training capture conditions:
        - Only when wall is visible in own 5x5 grid
@@ -72,6 +102,9 @@
  - Add config for spawning groups of entities with specific AI .onnx models or the default one
     - Config file only
 # Sprint 4
+ - API versions for each trained model
+    - Running a model trained on an old game API version will trigger a warning
+    - All context fields for each version should have a default incase the current game version doesn't set them (for reverse compatibility)
  - Draw final Pea Soup art
     - Bowl of peas in a soup
     - Maybe make the peas anthropomorphic ?
