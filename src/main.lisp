@@ -237,7 +237,7 @@
   `(member :neutral :hurting :healing))
 
 (defstruct entity
-  id
+  (id 0 :type (unsigned-byte 16))
   map-x
   map-y
   color-pair ;; can be `nil`
@@ -260,7 +260,7 @@
   (redraw-p nil)
   (player-entity nil) ;; can be `nil`
   (entities (make-hash-table :test #'eql))
-  (cur-entity-id 0 :type (unsigned-byte 32)) ;; starts at 1+ this value
+  (cur-entity-id 0 :type (unsigned-byte 16)) ;; starts at 1+ this value
 )
 
 ;; ---------------------------------------------------------------------------------------------------------
@@ -295,7 +295,7 @@
                      (map-pad (charms/ll:newpad +MAP_WIDTH+ +MAP_HEIGHT+))
                      (game-state-instance (make-game-state :map-wall-data (generate-map-wall-data +MAP_WIDTH+ +MAP_HEIGHT+)
                                                            :map-entity-data (make-array (list +MAP_HEIGHT+ +MAP_WIDTH+)
-                                                                                        :element-type '(unsigned-byte 32)
+                                                                                        :element-type '(unsigned-byte 16)
                                                                                         :initial-element 0)))
                      (first-frame-p t))
 

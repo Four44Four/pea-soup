@@ -1,5 +1,4 @@
 # Sprint 2
- - Use 16 bit ids for entities (65k entities max)
  - Make the camera always be centered on you
     - Remove dedicated camera controls (unify around WASD)
  - Create config file with Lisp DSL that can spawn teams at specific places
