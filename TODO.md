@@ -1,8 +1,4 @@
 # Sprint 2
- - Rename `run-pathfind` to `run-bfs-pathfind`
-    - Create `run-manhattan-greedy-walk` with the same API as `run-bfs-pathfind`
-    - Make a `run-pathfind` that does `run-manhattan-greedy-walk` first, then tries `run-bfs-pathfind` if the former fails
-    - Comment out `get-next-run-direction-single-target` ~~Figure out if `get-next-run-direction-single-target` even needs to exist~~
  - Use 16 bit ids for entities (65k entities max)
  - Make the camera always be centered on you
     - Remove dedicated camera controls (unify around WASD)

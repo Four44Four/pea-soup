@@ -26,7 +26,7 @@
 ;; |  ########               #####          |
 ;; |            ###   ####    ####   #######|
 ;; |###############   ####    ####          |
-;; |###############  e############          |
+;; |###############   ############          |
 ;; |         ###                      ######|
 ;; |         ###                ####  ######|
 ;; |    ###################     ####  ######|
@@ -43,6 +43,8 @@
 ;; |                    ########        ####|
 ;; |##################            ##########|
 ;; +----------------------------------------+
+
+;; IMPORTANT: all unit tests here are calibrated for a `+LOOK_RANGE+` of `21`
 
 (defconstant +MAP_SIZE+ 40)
 
@@ -448,263 +450,263 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
-(test-equal "run-pathfind 1" '(t :left)
+(test-equal "run-bfs-pathfind 1" '(t :left)
   (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
-    (multiple-value-list (run-pathfind +MAP_WALL_DATA+ map-entity-data :left
+    (multiple-value-list (run-bfs-pathfind +MAP_WALL_DATA+ map-entity-data :left
                                        7 10
                                        #(0 10)))))
 
-(test-equal "run-pathfind 2" '(t :right)
+(test-equal "run-bfs-pathfind 2" '(t :right)
   (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
-    (multiple-value-list (run-pathfind +MAP_WALL_DATA+ map-entity-data :right
+    (multiple-value-list (run-bfs-pathfind +MAP_WALL_DATA+ map-entity-data :right
                                        10 10
                                        #(12 10)))))
 
-(test-equal "run-pathfind 3" '(nil nil)
+(test-equal "run-bfs-pathfind 3" '(nil nil)
   (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
-    (multiple-value-list (run-pathfind +MAP_WALL_DATA+ map-entity-data :left
+    (multiple-value-list (run-bfs-pathfind +MAP_WALL_DATA+ map-entity-data :left
                                        10 10
                                        #(12 10)))))
 
-(test-equal "run-pathfind 4" '(t :up)
+(test-equal "run-bfs-pathfind 4" '(t :up)
   (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
-    (multiple-value-list (run-pathfind +MAP_WALL_DATA+ map-entity-data :right
+    (multiple-value-list (run-bfs-pathfind +MAP_WALL_DATA+ map-entity-data :right
                                        10 10
                                        #(12 7)))))
 
-(test-equal "run-pathfind 5" '(t :up)
+(test-equal "run-bfs-pathfind 5" '(t :up)
   (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
-    (multiple-value-list (run-pathfind +MAP_WALL_DATA+ map-entity-data :right
+    (multiple-value-list (run-bfs-pathfind +MAP_WALL_DATA+ map-entity-data :right
                                        10 7
                                        #(19 3)))))
 
-(test-equal "run-pathfind 6" '(t :down)
+(test-equal "run-bfs-pathfind 6" '(t :down)
   (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
-    (multiple-value-list (run-pathfind +MAP_WALL_DATA+ map-entity-data :right
+    (multiple-value-list (run-bfs-pathfind +MAP_WALL_DATA+ map-entity-data :right
                                        10 1
                                        #(19 3)))))
 
-(test-equal "run-pathfind 7" '(t :down)
+(test-equal "run-bfs-pathfind 7" '(t :down)
   (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
-    (multiple-value-list (run-pathfind +MAP_WALL_DATA+ map-entity-data :right
+    (multiple-value-list (run-bfs-pathfind +MAP_WALL_DATA+ map-entity-data :right
                                        16 4
                                        #(19 3)))))
 
-(test-equal "run-pathfind 8" '(t :up)
+(test-equal "run-bfs-pathfind 8" '(t :up)
   (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
-    (multiple-value-list (run-pathfind +MAP_WALL_DATA+ map-entity-data :right
+    (multiple-value-list (run-bfs-pathfind +MAP_WALL_DATA+ map-entity-data :right
                                        15 3
                                        #(19 3)))))
 
-(test-equal "run-pathfind 9" '(t :right)
+(test-equal "run-bfs-pathfind 9" '(t :right)
   (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
-    (multiple-value-list (run-pathfind +MAP_WALL_DATA+ map-entity-data :right
+    (multiple-value-list (run-bfs-pathfind +MAP_WALL_DATA+ map-entity-data :right
                                        24 4
                                        #(34 3)))))
 
-(test-equal "run-pathfind 10" '(t :right)
+(test-equal "run-bfs-pathfind 10" '(t :right)
   (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
-    (multiple-value-list (run-pathfind +MAP_WALL_DATA+ map-entity-data :right
+    (multiple-value-list (run-bfs-pathfind +MAP_WALL_DATA+ map-entity-data :right
                                        24 4
                                        #(29 10)))))
 
-(test-equal "run-pathfind 11" '(t :right)
+(test-equal "run-bfs-pathfind 11" '(t :right)
   (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
-    (multiple-value-list (run-pathfind +MAP_WALL_DATA+ map-entity-data :right
+    (multiple-value-list (run-bfs-pathfind +MAP_WALL_DATA+ map-entity-data :right
                                        24 4
                                        #(29 14)))))
 
-(test-equal "run-pathfind 12" '(nil nil)
+(test-equal "run-bfs-pathfind 12" '(nil nil)
   (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
-    (multiple-value-list (run-pathfind +MAP_WALL_DATA+ map-entity-data :right
+    (multiple-value-list (run-bfs-pathfind +MAP_WALL_DATA+ map-entity-data :right
                                        24 4
                                        #(29 15)))))
 
-(test-equal "run-pathfind 13" '(t :right)
+(test-equal "run-bfs-pathfind 13" '(t :right)
   (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
-    (multiple-value-list (run-pathfind +MAP_WALL_DATA+ map-entity-data :down
+    (multiple-value-list (run-bfs-pathfind +MAP_WALL_DATA+ map-entity-data :down
                                        24 4
                                        #(29 15)))))
 
-(test-equal "run-pathfind 14" '(t :down)
+(test-equal "run-bfs-pathfind 14" '(t :down)
   (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
-    (multiple-value-list (run-pathfind +MAP_WALL_DATA+ map-entity-data :down
+    (multiple-value-list (run-bfs-pathfind +MAP_WALL_DATA+ map-entity-data :down
                                        24 4
                                        #(17 24)))))
 
-(test-equal "run-pathfind 15" '(nil nil)
+(test-equal "run-bfs-pathfind 15" '(nil nil)
   (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
-    (multiple-value-list (run-pathfind +MAP_WALL_DATA+ map-entity-data :down
+    (multiple-value-list (run-bfs-pathfind +MAP_WALL_DATA+ map-entity-data :down
                                        24 4
                                        #(17 25)))))
 
-(test-equal "run-pathfind 16" '(nil nil)
+(test-equal "run-bfs-pathfind 16" '(nil nil)
   (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
-    (multiple-value-list (run-pathfind +MAP_WALL_DATA+ map-entity-data :down
+    (multiple-value-list (run-bfs-pathfind +MAP_WALL_DATA+ map-entity-data :down
                                        24 4
                                        #(10 21)))))
 
-(test-equal "run-pathfind 17" '(nil nil)
+(test-equal "run-bfs-pathfind 17" '(nil nil)
   (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
-    (multiple-value-list (run-pathfind +MAP_WALL_DATA+ map-entity-data :left
+    (multiple-value-list (run-bfs-pathfind +MAP_WALL_DATA+ map-entity-data :left
                                        24 4
                                        #(10 21)))))
 
-(test-equal "run-pathfind 18" '(nil nil)
+(test-equal "run-bfs-pathfind 18" '(nil nil)
   (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
-    (multiple-value-list (run-pathfind +MAP_WALL_DATA+ map-entity-data :right
+    (multiple-value-list (run-bfs-pathfind +MAP_WALL_DATA+ map-entity-data :right
                                        24 4
                                        #(10 21)))))
 
-(test-equal "run-pathfind 19" '(nil nil)
+(test-equal "run-bfs-pathfind 19" '(nil nil)
   (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
-    (multiple-value-list (run-pathfind +MAP_WALL_DATA+ map-entity-data :left
+    (multiple-value-list (run-bfs-pathfind +MAP_WALL_DATA+ map-entity-data :left
                                        39 21
                                        #(18 21)))))
 
-(test-equal "run-pathfind 20" '(nil nil)
+(test-equal "run-bfs-pathfind 20" '(nil nil)
   (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
-    (multiple-value-list (run-pathfind +MAP_WALL_DATA+ map-entity-data :left
+    (multiple-value-list (run-bfs-pathfind +MAP_WALL_DATA+ map-entity-data :left
                                        39 21
                                        #(19 21)))))
 
-(test-equal "run-pathfind 21" '(nil nil)
+(test-equal "run-bfs-pathfind 21" '(nil nil)
   (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
-    (multiple-value-list (run-pathfind +MAP_WALL_DATA+ map-entity-data :up
+    (multiple-value-list (run-bfs-pathfind +MAP_WALL_DATA+ map-entity-data :up
                                        39 21
                                        #(19 21)))))
 
-(test-equal "run-pathfind 22" '(nil nil)
+(test-equal "run-bfs-pathfind 22" '(nil nil)
   (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
-    (multiple-value-list (run-pathfind +MAP_WALL_DATA+ map-entity-data :up
+    (multiple-value-list (run-bfs-pathfind +MAP_WALL_DATA+ map-entity-data :up
                                        39 21
                                        #(22 22)))))
 
-(test-equal "run-pathfind 23" '(t :left)
+(test-equal "run-bfs-pathfind 23" '(t :left)
   (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
-    (multiple-value-list (run-pathfind +MAP_WALL_DATA+ map-entity-data :down
+    (multiple-value-list (run-bfs-pathfind +MAP_WALL_DATA+ map-entity-data :down
                                        24 21
                                        #(19 21)))))
 
-(test-equal "run-pathfind 24" '(nil nil)
+(test-equal "run-bfs-pathfind 24" '(nil nil)
   (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
-    (multiple-value-list (run-pathfind +MAP_WALL_DATA+ map-entity-data :down
+    (multiple-value-list (run-bfs-pathfind +MAP_WALL_DATA+ map-entity-data :down
                                        24 21
                                        #(22 20)))))
 
-(test-equal "run-pathfind 25" '(nil nil)
+(test-equal "run-bfs-pathfind 25" '(nil nil)
   (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
-    (multiple-value-list (run-pathfind +MAP_WALL_DATA+ map-entity-data :right
+    (multiple-value-list (run-bfs-pathfind +MAP_WALL_DATA+ map-entity-data :right
                                        5 26
                                        #(14 26)))))
 
-(test-equal "run-pathfind 26" '(nil nil)
+(test-equal "run-bfs-pathfind 26" '(nil nil)
   (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
-    (multiple-value-list (run-pathfind +MAP_WALL_DATA+ map-entity-data :up
+    (multiple-value-list (run-bfs-pathfind +MAP_WALL_DATA+ map-entity-data :up
                                        5 26
                                        #(14 26)))))
 
-(test-equal "run-pathfind 27" '(nil nil)
+(test-equal "run-bfs-pathfind 27" '(nil nil)
   (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
-    (multiple-value-list (run-pathfind +MAP_WALL_DATA+ map-entity-data :down
+    (multiple-value-list (run-bfs-pathfind +MAP_WALL_DATA+ map-entity-data :down
                                        5 26
                                        #(14 26)))))
 
-(test-equal "run-pathfind 28" '(nil nil)
+(test-equal "run-bfs-pathfind 28" '(nil nil)
   (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
-    (multiple-value-list (run-pathfind +MAP_WALL_DATA+ map-entity-data :left
+    (multiple-value-list (run-bfs-pathfind +MAP_WALL_DATA+ map-entity-data :left
                                        5 26
                                        #(14 26)))))
 
-(test-equal "run-pathfind 29" '(t :left)
+(test-equal "run-bfs-pathfind 29" '(t :left)
   (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
-    (multiple-value-list (run-pathfind +MAP_WALL_DATA+ map-entity-data :down
+    (multiple-value-list (run-bfs-pathfind +MAP_WALL_DATA+ map-entity-data :down
                                        5 26
                                        #(0 28)))))
 
-(test-equal "run-pathfind 30" '(t :left)
+(test-equal "run-bfs-pathfind 30" '(t :left)
   (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
-    (multiple-value-list (run-pathfind +MAP_WALL_DATA+ map-entity-data :left
+    (multiple-value-list (run-bfs-pathfind +MAP_WALL_DATA+ map-entity-data :left
                                        5 26
                                        #(0 28)))))
 
-(test-equal "run-pathfind 31" '(nil nil)
+(test-equal "run-bfs-pathfind 31" '(nil nil)
   (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
-    (multiple-value-list (run-pathfind +MAP_WALL_DATA+ map-entity-data :up
+    (multiple-value-list (run-bfs-pathfind +MAP_WALL_DATA+ map-entity-data :up
                                        5 26
                                        #(0 28)))))
 
-(test-equal "run-pathfind 32" '(nil nil)
+(test-equal "run-bfs-pathfind 32" '(nil nil)
   (let ((map-entity-data (create-test-map-entity-data '((0 . 27)
                                                         (1 . 27)
                                                         (2 . 27)
                                                         (3 . 27)))))
-    (multiple-value-list (run-pathfind +MAP_WALL_DATA+ map-entity-data :down
+    (multiple-value-list (run-bfs-pathfind +MAP_WALL_DATA+ map-entity-data :down
                                        5 26
                                        #(0 28)))))
 
-(test-equal "run-pathfind 33" '(t :left)
+(test-equal "run-bfs-pathfind 33" '(t :left)
   (let ((map-entity-data (create-test-map-entity-data '((0 . 27)
                                                         (1 . 27)
                                                         ;; (2 . 27)
                                                         (3 . 27)))))
-    (multiple-value-list (run-pathfind +MAP_WALL_DATA+ map-entity-data :down
+    (multiple-value-list (run-bfs-pathfind +MAP_WALL_DATA+ map-entity-data :down
                                        5 26
                                        #(0 28)))))
 
-(test-equal "run-pathfind 34" '(nil nil)
+(test-equal "run-bfs-pathfind 34" '(nil nil)
   (let ((map-entity-data (create-test-map-entity-data '((0 . 27)
                                                         (1 . 27)
                                                         (3 . 26)
                                                         (3 . 27)))))
-    (multiple-value-list (run-pathfind +MAP_WALL_DATA+ map-entity-data :down
+    (multiple-value-list (run-bfs-pathfind +MAP_WALL_DATA+ map-entity-data :down
                                        5 26
                                        #(0 28)))))
 
-(test-equal "run-pathfind 35" '(t :up)
+(test-equal "run-bfs-pathfind 35" '(t :up)
   (let ((map-entity-data (create-test-map-entity-data '((0 . 27)
                                                         (1 . 27)
                                                         (3 . 26)
                                                         (3 . 27)))))
-    (multiple-value-list (run-pathfind +MAP_WALL_DATA+ map-entity-data :left
+    (multiple-value-list (run-bfs-pathfind +MAP_WALL_DATA+ map-entity-data :left
                                        5 26
                                        #(0 28)))))
 
-(test-equal "run-pathfind 36" '(t :right)
+(test-equal "run-bfs-pathfind 36" '(t :right)
   (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
-    (multiple-value-list (run-pathfind +MAP_WALL_DATA+ map-entity-data :right
+    (multiple-value-list (run-bfs-pathfind +MAP_WALL_DATA+ map-entity-data :right
                                        4 5
                                        #(19 13
                                          26 8
                                          20 4)))))
 
-(test-equal "run-pathfind 37" '(t :down)
+(test-equal "run-bfs-pathfind 37" '(t :down)
   (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
-    (multiple-value-list (run-pathfind +MAP_WALL_DATA+ map-entity-data :right
+    (multiple-value-list (run-bfs-pathfind +MAP_WALL_DATA+ map-entity-data :right
                                        4 5
                                        #(23 3
                                          27 6
                                          9 12)))))
 
-(test-equal "run-pathfind 38" '(t :up)
+(test-equal "run-bfs-pathfind 38" '(t :up)
   (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
-    (multiple-value-list (run-pathfind +MAP_WALL_DATA+ map-entity-data :up
+    (multiple-value-list (run-bfs-pathfind +MAP_WALL_DATA+ map-entity-data :up
                                        11 8
                                        #(22 8
                                          20 4
                                          4 5)))))
 
-(test-equal "run-pathfind 39" '(t :up)
+(test-equal "run-bfs-pathfind 39" '(t :up)
   (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
-    (multiple-value-list (run-pathfind +MAP_WALL_DATA+ map-entity-data :left
+    (multiple-value-list (run-bfs-pathfind +MAP_WALL_DATA+ map-entity-data :left
                                        17 24
                                        #(4 25
                                          2 28
                                          4 16)))))
 
-(test-equal "run-pathfind 40" '(t :right)
+(test-equal "run-bfs-pathfind 40" '(t :right)
   (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
-    (multiple-value-list (run-pathfind +MAP_WALL_DATA+ map-entity-data :up
+    (multiple-value-list (run-bfs-pathfind +MAP_WALL_DATA+ map-entity-data :up
                                        17 21
                                        #(24 21
                                          11 19
@@ -713,121 +715,436 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
-(test-equal "get-next-run-direction-single-target 1" '(t :down)
-  (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
-    (multiple-value-list (get-next-run-direction-single-target
-                           +MAP_WALL_DATA+ map-entity-data
-                           6 3
-                           11 18))))
+;; (test-equal "get-next-run-direction-single-target 1" '(t :down)
+;;   (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
+;;     (multiple-value-list (get-next-run-direction-single-target
+;;                            +MAP_WALL_DATA+ map-entity-data
+;;                            6 3
+;;                            11 18))))
 
-(test-equal "get-next-run-direction-single-target 2" '(t :down)
-  (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
-    (multiple-value-list (get-next-run-direction-single-target
-                           +MAP_WALL_DATA+ map-entity-data
-                           6 3
-                           16 18))))
+;; (test-equal "get-next-run-direction-single-target 2" '(t :down)
+;;   (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
+;;     (multiple-value-list (get-next-run-direction-single-target
+;;                            +MAP_WALL_DATA+ map-entity-data
+;;                            6 3
+;;                            16 18))))
 
-(test-equal "get-next-run-direction-single-target 3" '(nil nil)
-  (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
-    (multiple-value-list (get-next-run-direction-single-target
-                           +MAP_WALL_DATA+ map-entity-data
-                           6 3
-                           17 18))))
+;; (test-equal "get-next-run-direction-single-target 3" '(nil nil)
+;;   (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
+;;     (multiple-value-list (get-next-run-direction-single-target
+;;                            +MAP_WALL_DATA+ map-entity-data
+;;                            6 3
+;;                            17 18))))
 
-(test-equal "get-next-run-direction-single-target 4" '(nil nil)
-  (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
-    (multiple-value-list (get-next-run-direction-single-target
-                           +MAP_WALL_DATA+ map-entity-data
-                           6 3
-                           19 14))))
+;; (test-equal "get-next-run-direction-single-target 4" '(nil nil)
+;;   (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
+;;     (multiple-value-list (get-next-run-direction-single-target
+;;                            +MAP_WALL_DATA+ map-entity-data
+;;                            6 3
+;;                            19 14))))
 
-(test-equal "get-next-run-direction-single-target 5" '(t :down)
-  (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
-    (multiple-value-list (get-next-run-direction-single-target
-                           +MAP_WALL_DATA+ map-entity-data
-                           6 3
-                           19 13))))
+;; (test-equal "get-next-run-direction-single-target 5" '(t :down)
+;;   (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
+;;     (multiple-value-list (get-next-run-direction-single-target
+;;                            +MAP_WALL_DATA+ map-entity-data
+;;                            6 3
+;;                            19 13))))
 
-(test-equal "get-next-run-direction-single-target 6" '(t :right)
-  (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
-    (multiple-value-list (get-next-run-direction-single-target
-                           +MAP_WALL_DATA+ map-entity-data
-                           6 3
-                           26 8))))
+;; (test-equal "get-next-run-direction-single-target 6" '(t :right)
+;;   (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
+;;     (multiple-value-list (get-next-run-direction-single-target
+;;                            +MAP_WALL_DATA+ map-entity-data
+;;                            6 3
+;;                            26 8))))
 
-(test-equal "get-next-run-direction-single-target 7" '(nil nil)
-  (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
-    (multiple-value-list (get-next-run-direction-single-target
-                           +MAP_WALL_DATA+ map-entity-data
-                           6 3
-                           27 8))))
+;; (test-equal "get-next-run-direction-single-target 7" '(nil nil)
+;;   (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
+;;     (multiple-value-list (get-next-run-direction-single-target
+;;                            +MAP_WALL_DATA+ map-entity-data
+;;                            6 3
+;;                            27 8))))
 
-(test-equal "get-next-run-direction-single-target 8" '(nil nil)
-  (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
-    (multiple-value-list (get-next-run-direction-single-target
-                           +MAP_WALL_DATA+ map-entity-data
-                           30 21
-                           30 18))))
+;; (test-equal "get-next-run-direction-single-target 8" '(nil nil)
+;;   (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
+;;     (multiple-value-list (get-next-run-direction-single-target
+;;                            +MAP_WALL_DATA+ map-entity-data
+;;                            30 21
+;;                            30 18))))
 
-(test-equal "get-next-run-direction-single-target 9" '(t :down)
-  (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
-    (multiple-value-list (get-next-run-direction-single-target
-                           +MAP_WALL_DATA+ map-entity-data
-                           30 21
-                           18 18))))
+;; (test-equal "get-next-run-direction-single-target 9" '(t :down)
+;;   (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
+;;     (multiple-value-list (get-next-run-direction-single-target
+;;                            +MAP_WALL_DATA+ map-entity-data
+;;                            30 21
+;;                            18 18))))
 
-(test-equal "get-next-run-direction-single-target 10" '(t :down)
-  (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
-    (multiple-value-list (get-next-run-direction-single-target
-                           +MAP_WALL_DATA+ map-entity-data
-                           30 21
-                           10 22))))
+;; (test-equal "get-next-run-direction-single-target 10" '(t :down)
+;;   (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
+;;     (multiple-value-list (get-next-run-direction-single-target
+;;                            +MAP_WALL_DATA+ map-entity-data
+;;                            30 21
+;;                            10 22))))
 
-(test-equal "get-next-run-direction-single-target 11" '(nil nil)
-  (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
-    (multiple-value-list (get-next-run-direction-single-target
-                           +MAP_WALL_DATA+ map-entity-data
-                           30 21
-                           9 22))))
+;; (test-equal "get-next-run-direction-single-target 11" '(nil nil)
+;;   (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
+;;     (multiple-value-list (get-next-run-direction-single-target
+;;                            +MAP_WALL_DATA+ map-entity-data
+;;                            30 21
+;;                            9 22))))
 
-(test-equal "get-next-run-direction-single-target 12" '(t :down)
-  (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
-    (multiple-value-list (get-next-run-direction-single-target
-                           +MAP_WALL_DATA+ map-entity-data
-                           30 21
-                           18 11))))
+;; (test-equal "get-next-run-direction-single-target 12" '(t :down)
+;;   (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
+;;     (multiple-value-list (get-next-run-direction-single-target
+;;                            +MAP_WALL_DATA+ map-entity-data
+;;                            30 21
+;;                            18 11))))
 
-(test-equal "get-next-run-direction-single-target 13" '(nil nil)
-  (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
-    (multiple-value-list (get-next-run-direction-single-target
-                           +MAP_WALL_DATA+ map-entity-data
-                           30 21
-                           18 10))))
+;; (test-equal "get-next-run-direction-single-target 13" '(nil nil)
+;;   (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
+;;     (multiple-value-list (get-next-run-direction-single-target
+;;                            +MAP_WALL_DATA+ map-entity-data
+;;                            30 21
+;;                            18 10))))
 
-(test-equal "get-next-run-direction-single-target 14" '(nil nil)
-  (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
-    (multiple-value-list (get-next-run-direction-single-target
-                           +MAP_WALL_DATA+ map-entity-data
-                           30 21
-                           23 33))))
+;; (test-equal "get-next-run-direction-single-target 14" '(nil nil)
+;;   (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
+;;     (multiple-value-list (get-next-run-direction-single-target
+;;                            +MAP_WALL_DATA+ map-entity-data
+;;                            30 21
+;;                            23 33))))
 
-(test-equal "get-next-run-direction-single-target 15" '(t :down)
-  (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
-    (multiple-value-list (get-next-run-direction-single-target
-                           +MAP_WALL_DATA+ map-entity-data
-                           30 21
-                           26 34))))
+;; (test-equal "get-next-run-direction-single-target 15" '(t :down)
+;;   (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
+;;     (multiple-value-list (get-next-run-direction-single-target
+;;                            +MAP_WALL_DATA+ map-entity-data
+;;                            30 21
+;;                            26 34))))
 
-(test-equal "get-next-run-direction-single-target 16" '(t :down)
-  (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
-    (multiple-value-list (get-next-run-direction-single-target
-                           +MAP_WALL_DATA+ map-entity-data
-                           30 21
-                           20 39))))
+;; (test-equal "get-next-run-direction-single-target 16" '(t :down)
+;;   (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
+;;     (multiple-value-list (get-next-run-direction-single-target
+;;                            +MAP_WALL_DATA+ map-entity-data
+;;                            30 21
+;;                            20 39))))
 
-(test-equal "get-next-run-direction-single-target 17" '(t :down)
+;; (test-equal "get-next-run-direction-single-target 17" '(t :down)
+;;   (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
+;;     (multiple-value-list (get-next-run-direction-single-target
+;;                            +MAP_WALL_DATA+ map-entity-data
+;;                            30 21
+;;                            25 23))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+(test-equal "get-closest-target 1" '(6 7)
+  (multiple-value-list (get-closest-target 0 0
+                                           #(8 9
+                                             6 7
+                                             1937 19
+                                             -6 -8
+                                             6 8
+                                             -29 9))))
+
+(test-equal "get-closest-target 2" '(-6 -8)
+  (multiple-value-list (get-closest-target 0 0
+                                           #(8 9
+                                             1937 19
+                                             -6 -8
+                                             6 8
+                                             -29 9))))
+
+(test-equal "get-closest-target 3" '(6 8)
+  (multiple-value-list (get-closest-target 0 0
+                                           #(8 9
+                                             1937 19
+                                             6 8
+                                             -29 9))))
+
+(test-equal "get-closest-target 4" '(8 9)
+  (multiple-value-list (get-closest-target 0 0
+                                           #(8 9
+                                             1937 19
+                                             -29 9))))
+
+(test-equal "get-closest-target 5" '(-29 9)
+  (multiple-value-list (get-closest-target 0 0
+                                           #(1937 19
+                                             -29 9))))
+
+(test-equal "get-closest-target 6" '(0 1)
+  (multiple-value-list (get-closest-target 0 0
+                                           #(1937 19
+                                             0 1
+                                             -29 9))))
+
+(test-equal "get-closest-target 7" '(0 1)
+  (multiple-value-list (get-closest-target 0 0
+                                           #(1937 19
+                                             0 1
+                                             -1 0
+                                             -29 9))))
+
+(test-equal "get-closest-target 8" '(-1 0)
+  (multiple-value-list (get-closest-target 0 0
+                                           #(1937 19
+                                             -1 0
+                                             -29 9))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+(test-equal "run-simple-pathfind 1" '(t :left)
   (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
-    (multiple-value-list (get-next-run-direction-single-target
-                           +MAP_WALL_DATA+ map-entity-data
-                           30 21
-                           25 23))))
+    (multiple-value-list (run-simple-pathfind +MAP_WALL_DATA+ map-entity-data
+                                              7 10
+                                              0 10))))
+
+(test-equal "run-simple-pathfind 2" '(t :left)
+  (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
+    (multiple-value-list (run-simple-pathfind +MAP_WALL_DATA+ map-entity-data
+                                              7 10
+                                              0 10
+                                              :vertical))))
+
+(test-equal "run-simple-pathfind 3" '(t :right)
+  (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
+    (multiple-value-list (run-simple-pathfind +MAP_WALL_DATA+ map-entity-data
+                                              10 10
+                                              12 10))))
+
+(test-equal "run-simple-pathfind 4" '(t :right)
+  (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
+    (multiple-value-list (run-simple-pathfind +MAP_WALL_DATA+ map-entity-data
+                                              10 10
+                                              12 10
+                                              :vertical))))
+
+(test-equal "run-simple-pathfind 5" '(t :right)
+  (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
+    (multiple-value-list (run-simple-pathfind +MAP_WALL_DATA+ map-entity-data
+                                              10 10
+                                              12 7))))
+
+(test-equal "run-simple-pathfind 6" '(t :up)
+  (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
+    (multiple-value-list (run-simple-pathfind +MAP_WALL_DATA+ map-entity-data
+                                              10 10
+                                              12 7
+                                              :vertical))))
+
+(test-equal "run-simple-pathfind 7" '(t :right)
+  (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
+    (multiple-value-list (run-simple-pathfind +MAP_WALL_DATA+ map-entity-data
+                                              10 7
+                                              19 3))))
+
+(test-equal "run-simple-pathfind 8" '(nil nil)
+  (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
+    (multiple-value-list (run-simple-pathfind +MAP_WALL_DATA+ map-entity-data
+                                              10 7
+                                              19 3
+                                              :vertical))))
+
+(test-equal "run-simple-pathfind 9" '(t :right)
+  (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
+    (multiple-value-list (run-simple-pathfind +MAP_WALL_DATA+ map-entity-data
+                                              10 1
+                                              19 3))))
+
+(test-equal "run-simple-pathfind 10" '(nil nil)
+  (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
+    (multiple-value-list (run-simple-pathfind +MAP_WALL_DATA+ map-entity-data
+                                              10 1
+                                              19 3
+                                              :vertical))))
+
+(test-equal "run-simple-pathfind 11" '(nil nil)
+  (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
+    (multiple-value-list (run-simple-pathfind +MAP_WALL_DATA+ map-entity-data
+                                              16 4
+                                              19 3))))
+
+(test-equal "run-simple-pathfind 12" '(nil nil)
+  (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
+    (multiple-value-list (run-simple-pathfind +MAP_WALL_DATA+ map-entity-data
+                                              16 4
+                                              19 3
+                                              :vertical))))
+
+(test-equal "run-simple-pathfind 13" '(nil nil)
+  (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
+    (multiple-value-list (run-simple-pathfind +MAP_WALL_DATA+ map-entity-data
+                                              15 3
+                                              19 3))))
+
+(test-equal "run-simple-pathfind 14" '(nil nil)
+  (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
+    (multiple-value-list (run-simple-pathfind +MAP_WALL_DATA+ map-entity-data
+                                              15 3
+                                              19 3
+                                              :vertical))))
+
+(test-equal "run-simple-pathfind 15" '(t :right)
+  (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
+    (multiple-value-list (run-simple-pathfind +MAP_WALL_DATA+ map-entity-data
+                                              24 4
+                                              29 6))))
+
+(test-equal "run-simple-pathfind 16" '(nil nil)
+  (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
+    (multiple-value-list (run-simple-pathfind +MAP_WALL_DATA+ map-entity-data
+                                              24 4
+                                              29 6
+                                              :vertical))))
+
+(test-equal "run-simple-pathfind 17" '(nil nil)
+  (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
+    (multiple-value-list (run-simple-pathfind +MAP_WALL_DATA+ map-entity-data
+                                              29 6
+                                              24 4))))
+
+(test-equal "run-simple-pathfind 18" '(t :up)
+  (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
+    (multiple-value-list (run-simple-pathfind +MAP_WALL_DATA+ map-entity-data
+                                              29 6
+                                              24 4
+                                              :vertical))))
+
+(test-equal "run-simple-pathfind 19" '(t :left)
+  (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
+    (multiple-value-list (run-simple-pathfind +MAP_WALL_DATA+ map-entity-data
+                                              24 4
+                                              21 0))))
+
+(test-equal "run-simple-pathfind 20" '(nil nil)
+  (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
+    (multiple-value-list (run-simple-pathfind +MAP_WALL_DATA+ map-entity-data
+                                              24 4
+                                              21 0
+                                              :vertical))))
+
+(test-equal "run-simple-pathfind 20" '(nil nil)
+  (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
+    (multiple-value-list (run-simple-pathfind +MAP_WALL_DATA+ map-entity-data
+                                              23 6
+                                              27 8))))
+
+(test-equal "run-simple-pathfind 21" '(t :down)
+  (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
+    (multiple-value-list (run-simple-pathfind +MAP_WALL_DATA+ map-entity-data
+                                              23 6
+                                              27 8
+                                              :vertical))))
+
+(test-equal "run-simple-pathfind 22" '(t :left)
+  (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
+    (multiple-value-list (run-simple-pathfind +MAP_WALL_DATA+ map-entity-data
+                                              23 9
+                                              19 12))))
+
+(test-equal "run-simple-pathfind 23" '(nil nil)
+  (let ((map-entity-data (create-test-map-entity-data '((19 . 9)))))
+    (multiple-value-list (run-simple-pathfind +MAP_WALL_DATA+ map-entity-data
+                                              23 9
+                                              19 12))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+(test-equal "run-pathfind 1" '(t :left)
+  (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
+    (multiple-value-list (run-pathfind +MAP_WALL_DATA+ map-entity-data :left
+                                       26 12
+                                       #(23 14)))))
+
+(test-equal "run-pathfind 2" '(t :left)
+  (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
+    (multiple-value-list (run-pathfind +MAP_WALL_DATA+ map-entity-data :right
+                                       26 12
+                                       #(23 14)))))
+
+(test-equal "run-pathfind 3" '(t :down)
+  (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
+    (multiple-value-list (run-pathfind +MAP_WALL_DATA+ map-entity-data :down
+                                       19 12
+                                       #(23 14)))))
+
+(test-equal "run-pathfind 4" '(t :down)
+  (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
+    (multiple-value-list (run-pathfind +MAP_WALL_DATA+ map-entity-data :up
+                                       19 12
+                                       #(23 14)))))
+
+(test-equal "run-pathfind 5" '(t :left)
+  (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
+    (multiple-value-list (run-pathfind +MAP_WALL_DATA+ map-entity-data :up
+                                       23 16
+                                       #(23 14)))))
+
+(test-equal "run-pathfind 6" '(nil nil)
+  (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
+    (multiple-value-list (run-pathfind +MAP_WALL_DATA+ map-entity-data :down
+                                       23 16
+                                       #(23 14)))))
+
+(test-equal "run-pathfind 7" '(t :left)
+  (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
+    (multiple-value-list (run-pathfind +MAP_WALL_DATA+ map-entity-data :left
+                                       23 16
+                                       #(23 14)))))
+
+(test-equal "run-pathfind 8" '(t :up)
+  (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
+    (multiple-value-list (run-pathfind +MAP_WALL_DATA+ map-entity-data :up
+                                       22 22
+                                       #(25 18
+                                         21 16
+                                         17 15)))))
+
+(test-equal "run-pathfind 9" '(t :up)
+  (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
+    (multiple-value-list (run-pathfind +MAP_WALL_DATA+ map-entity-data :down
+                                       22 22
+                                       #(25 18
+                                         21 16
+                                         17 15)))))
+
+(test-equal "run-pathfind 10" '(t :up)
+  (let ((map-entity-data (create-test-map-entity-data '((22 . 20)))))
+    (multiple-value-list (run-pathfind +MAP_WALL_DATA+ map-entity-data :up
+                                       22 22
+                                       #(25 18
+                                         21 16
+                                         17 15)))))
+
+(test-equal "run-pathfind 11" '(nil nil)
+  (let ((map-entity-data (create-test-map-entity-data '((22 . 20)))))
+    (multiple-value-list (run-pathfind +MAP_WALL_DATA+ map-entity-data :down
+                                       22 22
+                                       #(25 18
+                                         21 16
+                                         17 15)))))
+
+(test-equal "run-pathfind 12" '(t :up)
+  (let ((map-entity-data (create-test-map-entity-data '((22 . 20)))))
+    (multiple-value-list (run-pathfind +MAP_WALL_DATA+ map-entity-data :right
+                                       22 22
+                                       #(25 18
+                                         21 16
+                                         17 15)))))
+
+(test-equal "run-pathfind 13" '(t :right)
+  (let ((map-entity-data (create-test-map-entity-data '((22 . 20)
+                                                        (22 . 21)))))
+    (multiple-value-list (run-pathfind +MAP_WALL_DATA+ map-entity-data :up
+                                       22 22
+                                       #(25 18
+                                         21 16
+                                         17 15)))))
+
+(test-equal "run-pathfind 14" '(t :right)
+  (let ((map-entity-data (create-test-map-entity-data '((22 . 20)
+                                                        (22 . 21)))))
+    (multiple-value-list (run-pathfind +MAP_WALL_DATA+ map-entity-data :right
+                                       22 22
+                                       #(25 18
+                                         21 16
+                                         17 15)))))

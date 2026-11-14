@@ -41,26 +41,21 @@
           :up))))
 )
 
-;; returns `(values <boolean-if-the-target-is-reachable>
-;;                  <:up-:down-:left-:right-nil>)`
-(defun get-next-run-direction-single-target (map-wall-data map-entity-data src-x src-y target-x target-y)
-  ;; run a pathfind on whichever rectangle `target-x` `target-y` belongs in (`:up`, `:down`, `:left`, `:right`)
-  (let ((target-direction (get-target-direction src-x src-y target-x target-y)))
-    (if target-direction
-      (run-pathfind map-wall-data
-                    map-entity-data
-                    target-direction
-                    src-x src-y
-                    (make-array 2 :element-type 'fixnum :initial-contents
-                      (list target-x target-y)))
-      (values nil nil)))
-)
+;; ;; returns `(values <boolean-if-the-target-is-reachable>
+;; ;;                  <:up-:down-:left-:right-nil>)`
+;; (defun get-next-run-direction-single-target (map-wall-data map-entity-data src-x src-y target-x target-y)
+;;   ;; run a pathfind on whichever rectangle `target-x` `target-y` belongs in (`:up`, `:down`, `:left`, `:right`)
+;;   (let ((target-direction (get-target-direction src-x src-y target-x target-y)))
+;;     (if target-direction
+;;       (run-bfs-pathfind map-wall-data
+;;                         map-entity-data
+;;                         target-direction
+;;                         src-x src-y
+;;                         (make-array 2 :element-type 'fixnum :initial-contents
+;;                           (list target-x target-y)))
+;;       (values nil nil)))
+;; )
 
-;; runs pathfinding for a single direction of square `+LOOK_RANGE+`
-;; `map-wall-data` is a rectangular 2d array of bits (0 => floor, 1 => wall)
-;; `map-entity-data` is a rectangular 2d array of `'(unsigned-byte 32)` of the same dimentions as `map-wall-data`
-;; `target-poses-arr` is an array of target coordinates `#(<x1> <y1> <x2> <y2> <...>)`
-;;   must be even number of elements
 ;; returns `(values <boolean-if-any-target-is-reachable>
 ;;                  <:up-:down-:left-:right-nil>)`
 (defun run-pathfind (map-wall-data
@@ -69,9 +64,132 @@
                      src-x src-y
                      target-poses-arr)
   (declare (type direction direction-in))
+  ;; attempt simple pathfinds
+  (multiple-value-bind (closest-x closest-y)
+      (get-closest-target src-x src-y target-poses-arr)
+    (multiple-value-bind (simple-1-reachable-p simple-1-next-direction)
+        (run-simple-pathfind map-wall-data map-entity-data src-x src-y closest-x closest-y
+                             :vertical)
+      (declare (type (or null direction) simple-1-next-direction))
+      ;; short circuit if first simple pathfind succeeds
+      (when simple-1-reachable-p
+        (return-from run-pathfind
+                     (values t simple-1-next-direction))))
+    ;; only attempt second simple pathfind if both x/y-deltas are non-zero (if either is zero, then the first simple pathfind has already explored the only path)
+    (when (and (/= 0 (- closest-x src-x))
+               (/= 0 (- closest-y src-y)))
+      (multiple-value-bind (simple-2-reachable-p simple-2-next-direction)
+          (run-simple-pathfind map-wall-data map-entity-data src-x src-y closest-x closest-y)
+        (declare (type (or null direction) simple-2-next-direction))
+        ;; short circuit if second simple pathfind succeeds
+        (when simple-2-reachable-p
+          (return-from run-pathfind
+                       (values t simple-2-next-direction))))))
+  ;; attempt bfs pathfind
+  (run-bfs-pathfind map-wall-data map-entity-data direction-in src-x src-y target-poses-arr)
+)
+
+;; gets the closest target in **manhattan** distance
+;; `target-poses-arr` is an array of target coordinates `#(<x1> <y1> <x2> <y2> <...>)`
+;;   must be even number of elements
+;; returns `(values <closest-x-from-pair> <closest-y-from-pair>)` to `src-x` and `src-y`
+(defun get-closest-target (src-x src-y target-poses-arr)
+  (let ((target-poses-length (length target-poses-arr)))
+    (when (or (zerop target-poses-length)
+              (oddp target-poses-length))
+      (error "`target-poses-arr` must have an even number of element"))
+    (let ((closest-x (aref target-poses-arr 0))
+          (closest-y (aref target-poses-arr 1))
+          (min-dist most-positive-fixnum))
+      (loop for i from 0 below (1- target-poses-length) by 2
+            for cur-x = (aref target-poses-arr i)
+            for cur-y = (aref target-poses-arr (1+ i))
+            do
+        (let ((cur-dist (+ (abs (- src-x cur-x))
+                           (abs (- src-y cur-y)))))
+          (when (< cur-dist min-dist)
+            (setq min-dist cur-dist
+                  closest-x cur-x
+                  closest-y cur-y)
+            (when (<= cur-dist 1)
+              (loop-finish)))))
+      (values closest-x closest-y)))
+)
+
+;; runs L shaped manhattan pathfinding which aborts upon hitting any obstacle
+;;   (NOT RESTRICTED BY `+LOOK_RANGE+`)
+;; `vertical-first-p` is a boolean flag determining if the vertical path should be taken first, or the horizontal path
+;; returns `(values <boolean-if-target-is-reachable>
+;;                  <:up-:down-:left-:right-nil>)`
+(defun run-simple-pathfind (map-wall-data
+                            map-entity-data
+                            src-x src-y
+                            target-x target-y
+                            &optional vertical-first-p)
+  (let* ((x-delta (- target-x src-x))
+         (y-delta (- target-y src-y))
+         (x-offset (signum x-delta))
+         (y-offset (signum y-delta))
+         (cur-x src-x)
+         (cur-y src-y))
+    (macrolet ((go-horizontal ()
+                 `(loop while (/= cur-x target-x) do
+                   (if (and (zerop (sbit map-wall-data cur-y cur-x))
+                            (zerop (aref map-entity-data cur-y cur-x)))
+                     (incf cur-x x-offset)
+                     (return-from run-simple-pathfind
+                                  (values nil nil)))))
+               (go-vertical ()
+                 `(loop while (/= cur-y target-y) do
+                   (if (and (zerop (sbit map-wall-data cur-y cur-x))
+                            (zerop (aref map-entity-data cur-y cur-x)))
+                     (incf cur-y y-offset)
+                     (return-from run-simple-pathfind
+                                  (values nil nil))))))
+      (if vertical-first-p
+        (progn
+          (go-vertical)
+          (go-horizontal))
+        (progn
+          (go-horizontal)
+          (go-vertical))))
+
+    (values t (cond
+                ((zerop x-delta)
+                  (if (plusp y-delta)
+                    :down
+                    :up))
+                ((zerop y-delta)
+                  (if (plusp x-delta)
+                    :right
+                    :left))
+                (vertical-first-p
+                  (if (plusp y-delta)
+                    :down
+                    :up))
+                (t
+                  (if (plusp x-delta)
+                    :right
+                    :left)))))
+)
+
+;; runs bidirectional BFS pathfinding for a single direction of square `+LOOK_RANGE+`
+;; `map-wall-data` is a rectangular 2d array of bits (0 => floor, 1 => wall)
+;; `map-entity-data` is a rectangular 2d array of `'(unsigned-byte 32)` of the same dimentions as `map-wall-data`
+;; `target-poses-arr` is an array of target coordinates `#(<x1> <y1> <x2> <y2> <...>)`
+;;   must be even number of elements
+;; returns `(values <boolean-if-any-target-is-reachable>
+;;                  <:up-:down-:left-:right-nil>)`
+(defun run-bfs-pathfind (map-wall-data
+                         map-entity-data
+                         direction-in
+                         src-x src-y
+                         target-poses-arr)
+  (declare (type direction direction-in))
 
   ;; check if invalid `target-poses-arr` format
-  (when (oddp (length target-poses-arr))
+  (when (or (zerop (length target-poses-arr))
+            (oddp (length target-poses-arr)))
     (error "`target-poses-arr` must have an even number of elements"))
 
 
@@ -99,7 +217,7 @@
               (>= src-x max-local-x)
               (< src-y min-local-y)
               (>= src-y max-local-y))
-      (return-from run-pathfind
+      (return-from run-bfs-pathfind
                    (values nil nil)))
 
     (incf *cur-pathfind-id*)
@@ -137,7 +255,7 @@
                           (zerop (aref map-entity-data cur-target-global-y cur-target-global-x)))))
           (let ((cur-target-visited-state-index (+ (* cur-target-y +LOOK_RANGE+) cur-target-x)))
             (when (= cur-target-visited-state-index src-visited-state-index)
-              (return-from run-pathfind
+              (return-from run-bfs-pathfind
                            (values t nil)))
             (setf (aref *pathfind-visited-state-arr* cur-target-visited-state-index) b-tag
                   (aref *pathfind-backward-queue* b-tail) cur-target-visited-state-index)
@@ -197,7 +315,7 @@
                                                             (2 3)
                                                             (3 2))
                                                           (logand next-visited-state 3)))))
-                               (return-from run-pathfind
+                               (return-from run-bfs-pathfind
                                             (values t
                                                     (ecase first-direction
                                                       (0 :up)
