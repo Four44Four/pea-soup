@@ -1,10 +1,10 @@
 (in-package #:pea-soup)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (defparameter +PDC_ALT_LOW_I_CHAR+ (code-char 60585))
-  (defparameter +PDC_ALT_LOW_J_CHAR+ (code-char 60586))
-  (defparameter +PDC_ALT_LOW_K_CHAR+ (code-char 60587))
-  (defparameter +PDC_ALT_LOW_L_CHAR+ (code-char 60588)))
+  (defparameter +PDC_ALT_LOW_W_CHAR+ (code-char 60599))
+  (defparameter +PDC_ALT_LOW_S_CHAR+ (code-char 60595))
+  (defparameter +PDC_ALT_LOW_A_CHAR+ (code-char 60577))
+  (defparameter +PDC_ALT_LOW_D_CHAR+ (code-char 60580)))
 
 #+windows
   (progn
@@ -361,6 +361,16 @@
                             ;;   (unless (= -1 c)
                             ;;     (print-to-log-file "~& >> ~A~%" c)))
 
+                            (let ((player (game-state-player-entity game-state-instance)))
+                              (when (and player
+                                         (or first-frame-p resized-p (game-state-moved-p game-state-instance)))
+                                (setf (game-state-cur-x game-state-instance) (clamp (- (entity-map-x player) (ash viewport-width -1))
+                                                                               0
+                                                                               (1- (- +MAP_WIDTH+ viewport-width)))
+                                      (game-state-cur-y game-state-instance) (clamp (- (entity-map-y player) (ash viewport-height -1))
+                                                                               0
+                                                                               (1- (- +MAP_HEIGHT+ viewport-height))))))
+
                             (when resized-p
                               ;(charms:clear-window main-window)
                               #+windows
@@ -410,48 +420,48 @@
 (defun interpret-chars-input (char-in get-next-char-fn)
   ;; (print-to-log-file "~& >> ~A~%" (char-code char-in))
   (case char-in
+    ;; (#\w
+    ;;   :move-cam-up)
+    ;; (#\s
+    ;;   :move-cam-down)
+    ;; (#\a
+    ;;   :move-cam-left)
+    ;; (#\d
+    ;;   :move-cam-right)
     (#\w
-      :move-cam-up)
-    (#\s
-      :move-cam-down)
-    (#\a
-      :move-cam-left)
-    (#\d
-      :move-cam-right)
-    (#\i
       :move-player-up)
-    (#\k
+    (#\s
       :move-player-down)
-    (#\j
+    (#\a
       :move-player-left)
-    (#\l
+    (#\d
       :move-player-right)
-    (#\I
+    (#\W
       :attack-up)
-    (#\K
+    (#\S
       :attack-down)
-    (#\J
+    (#\A
       :attack-left)
-    (#\L
+    (#\D
       :attack-right)
-    (#.+PDC_ALT_LOW_I_CHAR+
+    (#.+PDC_ALT_LOW_W_CHAR+
       :heal-up)
-    (#.+PDC_ALT_LOW_K_CHAR+
+    (#.+PDC_ALT_LOW_S_CHAR+
       :heal-down)
-    (#.+PDC_ALT_LOW_J_CHAR+
+    (#.+PDC_ALT_LOW_A_CHAR+
       :heal-left)
-    (#.+PDC_ALT_LOW_L_CHAR+
+    (#.+PDC_ALT_LOW_D_CHAR+
       :heal-right)
     (#\Esc
       (let ((next-char-in (funcall get-next-char-fn)))
         (case next-char-in
-          (#\i
+          (#\w
             :heal-up)
-          (#\k
+          (#\s
             :heal-down)
-          (#\j
+          (#\a
             :heal-left)
-          (#\l
+          (#\d
             :heal-right)
           (t
             ;; TODO: remove this one arrows are implemented
@@ -467,54 +477,62 @@
   (case (interpret-chars-input first-input-char-in get-next-char-fn)
     (:exit
       (sdl2:push-event :quit))
-    (:move-cam-up
-      (setf (game-state-moved-p game-state-in)
-            t)
-      (setf (game-state-cur-y game-state-in)
-            (clamp (1- (game-state-cur-y game-state-in))
-                   0
-                   max-cam-map-y)))
-    (:move-cam-down
-      (setf (game-state-moved-p game-state-in)
-            t)
-      (setf (game-state-cur-y game-state-in)
-            (clamp (1+ (game-state-cur-y game-state-in))
-                   0
-                   max-cam-map-y)))
-    (:move-cam-left
-      (setf (game-state-moved-p game-state-in)
-            t)
-      (setf (game-state-cur-x game-state-in)
-            (clamp (1- (game-state-cur-x game-state-in))
-                   0
-                   max-cam-map-x)))
-    (:move-cam-right
-      (setf (game-state-moved-p game-state-in)
-            t)
-      (setf (game-state-cur-x game-state-in)
-            (clamp (1+ (game-state-cur-x game-state-in))
-                   0
-                   max-cam-map-x)))
+    ;; (:move-cam-up
+    ;;   (setf (game-state-moved-p game-state-in)
+    ;;         t)
+    ;;   (setf (game-state-cur-y game-state-in)
+    ;;         (clamp (1- (game-state-cur-y game-state-in))
+    ;;                0
+    ;;                max-cam-map-y)))
+    ;; (:move-cam-down
+    ;;   (setf (game-state-moved-p game-state-in)
+    ;;         t)
+    ;;   (setf (game-state-cur-y game-state-in)
+    ;;         (clamp (1+ (game-state-cur-y game-state-in))
+    ;;                0
+    ;;                max-cam-map-y)))
+    ;; (:move-cam-left
+    ;;   (setf (game-state-moved-p game-state-in)
+    ;;         t)
+    ;;   (setf (game-state-cur-x game-state-in)
+    ;;         (clamp (1- (game-state-cur-x game-state-in))
+    ;;                0
+    ;;                max-cam-map-x)))
+    ;; (:move-cam-right
+    ;;   (setf (game-state-moved-p game-state-in)
+    ;;         t)
+    ;;   (setf (game-state-cur-x game-state-in)
+    ;;         (clamp (1+ (game-state-cur-x game-state-in))
+    ;;                0
+    ;;                max-cam-map-x)))
     (:move-player-up
       (let ((player-entity (game-state-player-entity game-state-in)))
-        (when player-entity
-          (move-entity game-state-in map-pad-in player-entity
-                       (entity-map-x player-entity) (1- (entity-map-y player-entity))))))
+        (when (and player-entity
+                   (move-entity game-state-in map-pad-in player-entity
+                                (entity-map-x player-entity) (1- (entity-map-y player-entity))))
+          (setf (game-state-moved-p game-state-in)
+                t))))
     (:move-player-down
       (let ((player-entity (game-state-player-entity game-state-in)))
-        (when player-entity
-          (move-entity game-state-in map-pad-in player-entity
-                       (entity-map-x player-entity) (1+ (entity-map-y player-entity))))))
+        (when (and player-entity
+                   (move-entity game-state-in map-pad-in player-entity
+                                (entity-map-x player-entity) (1+ (entity-map-y player-entity))))
+          (setf (game-state-moved-p game-state-in)
+                t))))
     (:move-player-left
       (let ((player-entity (game-state-player-entity game-state-in)))
-        (when player-entity
-          (move-entity game-state-in map-pad-in player-entity
-                       (1- (entity-map-x player-entity))  (entity-map-y player-entity)))))
+        (when (and player-entity
+                   (move-entity game-state-in map-pad-in player-entity
+                                (1- (entity-map-x player-entity))  (entity-map-y player-entity)))
+          (setf (game-state-moved-p game-state-in)
+                t))))
     (:move-player-right
       (let ((player-entity (game-state-player-entity game-state-in)))
-        (when player-entity
-          (move-entity game-state-in map-pad-in player-entity
-                       (1+ (entity-map-x player-entity)) (entity-map-y player-entity)))))
+        (when (and player-entity
+                   (move-entity game-state-in map-pad-in player-entity
+                                (1+ (entity-map-x player-entity)) (entity-map-y player-entity)))
+          (setf (game-state-moved-p game-state-in)
+                t))))
     (:attack-up
       (let ((player-entity (game-state-player-entity game-state-in)))
         (when player-entity
@@ -929,21 +947,23 @@
 )
 
 (defun move-all-entities (map-pad-in game-state-in)
-  (do-hash-table (cur-entity-id cur-entity (game-state-entities game-state-in))
-    (declare (ignore cur-entity-id))
-    (case (random 4)
-      (0
-        (move-entity game-state-in map-pad-in cur-entity
-                     (1+ (entity-map-x cur-entity)) (entity-map-y cur-entity)))
-      (1
-        (move-entity game-state-in map-pad-in cur-entity
-                     (1- (entity-map-x cur-entity)) (entity-map-y cur-entity)))
-      (2
-        (move-entity game-state-in map-pad-in cur-entity
-                     (entity-map-x cur-entity) (1+ (entity-map-y cur-entity))))
-      (3
-        (move-entity game-state-in map-pad-in cur-entity
-                     (entity-map-x cur-entity) (1- (entity-map-y cur-entity))))))
+  (let ((player-id (entity-id (game-state-player-entity game-state-in))))
+    (do-hash-table (cur-entity-id cur-entity (game-state-entities game-state-in))
+      (declare (ignore cur-entity-id))
+      (unless (= cur-entity-id player-id)
+        (case (random 4)
+          (0
+            (move-entity game-state-in map-pad-in cur-entity
+                         (1+ (entity-map-x cur-entity)) (entity-map-y cur-entity)))
+          (1
+            (move-entity game-state-in map-pad-in cur-entity
+                         (1- (entity-map-x cur-entity)) (entity-map-y cur-entity)))
+          (2
+            (move-entity game-state-in map-pad-in cur-entity
+                         (entity-map-x cur-entity) (1+ (entity-map-y cur-entity))))
+          (3
+            (move-entity game-state-in map-pad-in cur-entity
+                         (entity-map-x cur-entity) (1- (entity-map-y cur-entity))))))))
 )
 
 (defun regen-all-entities (map-pad-in game-state-in)
