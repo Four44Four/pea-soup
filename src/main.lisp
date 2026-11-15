@@ -491,7 +491,7 @@
           (#\d
             :heal-right)
           (t
-            (unless (and next-char-in (char= #\[ next-char-in))
+            (unless next-char-in;(and next-char-in (char= #\[ next-char-in))
               :exit))))))
 )
 
