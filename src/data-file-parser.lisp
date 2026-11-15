@@ -1,6 +1,6 @@
 (in-package #:pea-soup)
 
-;; EXAMPLE CONFIG FILE SYNTAX
+;; EXAMPLE DATA FILE SYNTAX
 
 ;; (:setting-one "string value !"
 ;;  :setting-two 67
@@ -172,7 +172,7 @@
         (--parse-atom strm-in))))
 )
 
-(defun parse-config-file (path-in)
+(defun parse-data-file (path-in)
   (with-open-file (strm-in path-in :direction :input
                                    :external-format :utf-8)
     (when (> (file-length strm-in) +MAX_BYTES+)
@@ -183,3 +183,4 @@
         (error "Trailing garbage found after valid thing"))
       ret-parsed-thing))
 )
+
