@@ -214,3 +214,7 @@
       (error (error-in)
         (princ-to-string error-in)))))
 
+(test-equal "incremental-top-level-parse-data-file 41" nil
+  (incremental-top-level-parse-data-file "test/configs/test30-config.data.lisp"
+    #'(lambda (key-in value-in))))
+

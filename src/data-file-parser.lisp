@@ -292,9 +292,9 @@
 ;;     returns `t` and appends `val-in` on that list
 ;;   else:
 ;;     returns `nil` and does nothing
-;; (defun append-or-create-data-file (path-in val-in)
-;;   ;; TODO: make unit tests for this too
-;; )
+(defun append-or-create-data-file (path-in val-in)
+  ;; TODO: make unit tests for this too
+)
 
 ;; serializes `thing-in` into a data file at `path-in`
 ;; returns `t` if succeeds
