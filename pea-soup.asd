@@ -6,6 +6,7 @@
                (:module "src"
                 :serial t
                 :components ((:file "general-util")
+                             (:file "config-parser")
                              (:file "entity-context-util")
                              (:file "keyed-min-heap")
                              (:file "timer-util")

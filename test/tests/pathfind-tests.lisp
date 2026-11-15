@@ -450,6 +450,8 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
+;; TODO: check for `run-bfs-pathfind` when up against sides/corners
+
 (test-equal "run-bfs-pathfind 1" '(t :left)
   (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
     (multiple-value-list (run-bfs-pathfind +MAP_WALL_DATA+ map-entity-data :left

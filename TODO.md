@@ -95,6 +95,7 @@
  - Add config for spawning groups of entities with specific AI .onnx models or the default one
     - Config file only
 # Sprint 4
+ - Checksum verification of build pipeline dependency downloads
  - API versions for each trained model
     - Running a model trained on an old game API version will trigger a warning
     - All context fields for each version should have a default incase the current game version doesn't set them (for reverse compatibility)

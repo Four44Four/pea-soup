@@ -1,0 +1,185 @@
+(in-package #:pea-soup)
+
+;; EXAMPLE CONFIG FILE SYNTAX
+
+;; (:setting-one "string value !"
+;;  :setting-two 67
+;;  :setting-list ("hi" 420 "world")
+;;  :setting-sub-obj (:sub-setting-one "hello"
+;;                    :sub-setting-two "worlds ?"
+;;                    :sub-setting-three -29.67))
+
+(defparameter +MAX_KEY_LENGTH+ 256)
+(defparameter +MAX_LAYERS+ 128)
+(defparameter +MAX_BYTES+ #x100000)
+
+(declaim (inline --whitespace-p)
+         (ftype (function (character)
+                  boolean)
+                --whitespace-p))
+(defun --whitespace-p (char-in)
+  (declare (type character char-in)
+           (optimize (speed 3) (safety 1) (debug 0)))
+  (case char-in
+    ((#\Space #\Tab #\Newline #\Return #\Page)
+      t))
+)
+
+;; mutates `strm-in` to skip past junk data
+;; junk -> whitespace and comments
+(defun --parse-past-junk (strm-in)
+  (loop for cur-char = (peek-char nil strm-in nil nil)
+        while cur-char do
+    (cond
+      ;; skip whitespace characters
+      ((--whitespace-p cur-char)
+        (read-char strm-in))
+      ;; skip comment lines
+      ((char= cur-char #\;)
+        (loop for comment-cur-char = (read-char strm-in nil nil)
+              while (and comment-cur-char (not (char= comment-cur-char #\Newline)))))
+      (t
+        (loop-finish))))
+)
+
+;; floats and integers
+(defun --parse-number (token-in)
+  (handler-case
+    (let ((dot-pos (position #\. token-in)))
+      (if dot-pos
+        ;; float
+        (let* ((first-char (char token-in 0))
+               (int-part (subseq token-in
+                                 (if (or (char= first-char #\+) (char= first-char #\-))
+                                   1
+                                   0)
+                                 dot-pos))
+               (frc-part (subseq token-in (1+ dot-pos)))
+               (num-sign (if (char= first-char #\-)
+                           -1
+                           1)))
+          (when (or (zerop (length int-part))
+                    (zerop (length frc-part)))
+            (error))
+          (* num-sign
+             (+ (parse-integer int-part)
+                (/ (parse-integer frc-part)
+                   (expt 10.0d0 (length frc-part))))))
+        ;; integer
+        (parse-integer token-in)))
+    (error ()
+      (error "Invalid number or thing in general: ~A" token-in)))
+)
+
+(defun --parse-string (strm-in)
+  ;; parse past `"`
+  (read-char strm-in)
+  (with-output-to-string (str-out)
+    (loop for cur-char = (read-char strm-in nil nil) do
+      (cond
+        ((null cur-char)
+          (error "EOF reached while parsing a string"))
+        ;; end of string
+        ((char= cur-char #\")
+          (loop-finish))
+        ;; escaped characters
+        ((char= cur-char #\\)
+          (let ((escaped-char (read-char strm-in nil nil)))
+            (unless escaped-char
+              (error "EOF reached when expecting a character escape"))
+            (case escaped-char
+              (#\b
+                (write-char #\Backspace str-out))
+              (#\f
+                (write-char #\Page str-out))
+              (#\n
+                (write-char #\Newline str-out))
+              (#\r
+                (write-char #\Return str-out))
+              (#\t
+                (write-char #\Tab str-out))
+              (t
+                (write-char escaped-char str-out)))))
+        ;; normal characters
+        (t
+          (write-char cur-char str-out)))))
+)
+
+;; keys, booleans, floats, integers
+(defun --parse-atom (strm-in)
+       ;; token -> from current `strm-in` position until next delimiter
+  (let ((cur-token (with-output-to-string (str-out)
+                     (loop for cur-char = (peek-char nil strm-in nil nil)
+                           until (or (null cur-char)
+                                     (--whitespace-p cur-char)
+                                     (member cur-char '(#\( #\) #\" #\;)))
+                           do (write-char (read-char strm-in) str-out)))))
+    (cond
+      ((zerop (length cur-token))
+        (error "Unexpected empty token"))
+      ;; key
+      ((char= (char cur-token 0) #\:)
+        (when (> (length cur-token) +MAX_KEY_LENGTH+)
+          (error "Key is too long, limit: ~A" +MAX_KEY_LENGTH+))
+        (when (= 1 (length cur-token))
+          (error "Empty token is not allowed (`:`)"))
+        (intern (string-upcase (subseq cur-token 1)) :keyword))
+      ;; booleans (case-insensitive)
+      ((string-equal cur-token "t")
+        t)
+      ((string-equal cur-token "nil")
+        nil)
+      (t
+        (--parse-number cur-token))))
+)
+
+;; includes plists and normal lists
+(defun --parse-list (strm-in cur-depth)
+  (when (> cur-depth +MAX_LAYERS+)
+    (error "Too many layers: exceeded ~A layers of nesting" +MAX_LAYERS+))
+  ;; parse past `(`
+  (read-char strm-in)
+  (let ((parsed-list-elements '()))
+    (loop
+      (--parse-past-junk strm-in)
+      (let ((cur-char (peek-char nil strm-in nil nil)))
+        (cond
+          ((null cur-char)
+            (error "EOF reached while parsing a list"))
+          ;; closing list
+          ((char= cur-char #\))
+            (read-char strm-in)
+            (return (nreverse parsed-list-elements)))
+          ;; recurse into another thing
+          (t
+            (push (--parse-thing strm-in (1+ cur-depth))
+                  parsed-list-elements))))))
+)
+
+(defun --parse-thing (strm-in cur-depth)
+  (--parse-past-junk strm-in)
+  (let ((cur-char (peek-char nil strm-in nil nil)))
+    (cond
+      ((null cur-char)
+        (error "EOF reached when expecting something there..."))
+      ((char= cur-char #\))
+        (error "Invalid closing `)`"))
+      ((char= cur-char #\()
+        (--parse-list strm-in cur-depth))
+      ((char= cur-char #\")
+        (--parse-string strm-in))
+      (t
+        (--parse-atom strm-in))))
+)
+
+(defun parse-config-file (path-in)
+  (with-open-file (strm-in path-in :direction :input
+                                   :external-format :utf-8)
+    (when (> (file-length strm-in) +MAX_BYTES+)
+      (error "Too large config file at ~A, max byte amount: ~A" path-in +MAX_BYTES+))
+    (let ((ret-parsed-thing (--parse-thing strm-in 0)))
+      (--parse-past-junk strm-in)
+      (when (peek-char nil strm-in nil nil)
+        (error "Trailing garbage found after valid thing"))
+      ret-parsed-thing))
+)
