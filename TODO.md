@@ -1,7 +1,4 @@
 # Sprint 2
- - Create config file with Lisp DSL that can spawn teams at specific places
-    - Create custom Lisp DSL parser
-    - Assign yourself to be on a team
  - Create stupid AI for NPCs
     1. They will attack adjacent enemies
     2. They will heal adjacent allies

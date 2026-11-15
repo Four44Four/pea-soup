@@ -50,6 +50,7 @@
 
 (defparameter +BASE_DIR+ nil)
 (defparameter +LOG_FILE_PATH+ "logs/test.log")
+(defparameter +CONFIG_FILE_PATH+ "config.data.lisp")
 
 (defmacro print-to-log-file (format-str-in &rest format-args-in)
   `(progn
@@ -110,79 +111,68 @@
 ;; COLORS
 (defconstant +NO_COLOR_ID+ -1)
 
-(defconstant +YELLOW1_ID+ 10)
-(defconstant +WALL_COLOR_PAIR_ID+ 1)
-(defparameter +WALL_COLOR_PAIR+ nil)
+(defvar +YELLOW1_ID+ 0)
+(defvar +WALL_COLOR_PAIR+ nil)
 
-(defconstant +GREEN1_ID+ 11)
-(defconstant +PLAYER_COLOR_PAIR_ID+ 2)
-(defparameter +PLAYER_COLOR_PAIR+ nil)
+(defvar +ALMOST_BLACK_ID+ 0)
+(defvar +FLOOR_COLOR_PAIR+ nil)
 
-(defconstant +GREEN1_REDDISH_ID+ 13)
-(defconstant +PLAYER_HURTING_COLOR_PAIR_ID+ 4)
-(defconstant +GREEN1_GREENISH_ID+ 14)
-(defparameter +PLAYER_HURTING_COLOR_PAIR+ nil)
+(defvar *cur-available-color-id* 11)
+(defvar *cur-available-color-pair-id* 1)
 
-(defconstant +PLAYER_HEALING_COLOR_PAIR_ID+ 5)
-(defparameter +PLAYER_HEALING_COLOR_PAIR+ nil)
-
-(defconstant +GREEN_DARK1_ID+ 12)
-(defconstant +OTHERS_COLOR_PAIR_ID+ 3)
-(defparameter +OTHERS_COLOR_PAIR+ nil)
-
-(defconstant +GREEN_DARK1_REDDISH_ID+ 15)
-(defconstant +OTHERS_HURTING_COLOR_PAIR_ID+ 6)
-(defparameter +OTHERS_HURTING_COLOR_PAIR+ nil)
-
-(defconstant +GREEN_DARK1_GREENISH_ID+ 16)
-(defconstant +OTHERS_HEALING_COLOR_PAIR_ID+ 7)
-(defparameter +OTHERS_HEALING_COLOR_PAIR+ nil)
-
-(defconstant +ALMOST_BLACK_ID+ 17)
-(defconstant +FLOOR_COLOR_PAIR_ID+ 8)
-(defparameter +FLOOR_COLOR_PAIR+ nil)
-
-(defmacro --init-color-pair (pair-in pair-id-in color-id-fg color-id-bg)
-  `(progn
-    (charms/ll:init-pair ,pair-id-in ,color-id-fg ,color-id-bg)
-    (setq ,pair-in (charms/ll:color-pair ,pair-id-in)))
+;; returns the color ID assigned for this color
+;; `r-in` `g-in` `b-in` are 0-1000
+(defun --init-color (r-in g-in b-in)
+  (let ((ret-id *cur-available-color-id*))
+    (charms/ll:init-color *cur-available-color-id* r-in g-in b-in)
+    (incf *cur-available-color-id*)
+    ret-id)
 )
 
-(defun init-all-colors ()
+;; returns the created color-pair bitmask
+(defun --init-color-pair (color-id-fg color-id-bg)
+  (charms/ll:init-pair *cur-available-color-pair-id* color-id-fg color-id-bg)
+  (let ((ret-pair))
+    (setq ret-pair (charms/ll:color-pair *cur-available-color-pair-id*))
+    (incf *cur-available-color-pair-id*)
+    ret-pair)
+)
+
+(defun init-base-colors ()
   (charms/ll:start-color)
   (charms/ll:use-default-colors)
 
-  (charms/ll:init-color +ALMOST_BLACK_ID+ 40 40 40)
-  (--init-color-pair +FLOOR_COLOR_PAIR+ +FLOOR_COLOR_PAIR_ID+
-                     +ALMOST_BLACK_ID+ +ALMOST_BLACK_ID+)
+  (setq +ALMOST_BLACK_ID+ (--init-color 0 40 40))
+  (setq +FLOOR_COLOR_PAIR+ (--init-color-pair +ALMOST_BLACK_ID+ +ALMOST_BLACK_ID+))
 
-  (charms/ll:init-color +YELLOW1_ID+ 467 420 239)
-  (--init-color-pair +WALL_COLOR_PAIR+ +WALL_COLOR_PAIR_ID+
-                     charms/ll:COLOR_BLACK +YELLOW1_ID+)
+  (setq +YELLOW1_ID+ (--init-color 467 420 239))
+  (setq +WALL_COLOR_PAIR+ (--init-color-pair charms/ll:COLOR_BLACK +YELLOW1_ID+))
+)
 
-  (charms/ll:init-color +GREEN1_ID+ 500 1000 250)
-  (--init-color-pair +PLAYER_COLOR_PAIR+ +PLAYER_COLOR_PAIR_ID+
-                     charms/ll:COLOR_BLACK +GREEN1_ID+)
+;; converts 0-255 rgb to 0-1000 rgb
+(defun color-255-to-1000 (r-in g-in b-in)
+  (values (truncate (* 1000 (/ r-in 255.0)))
+          (truncate (* 1000 (/ g-in 255.0)))
+          (truncate (* 1000 (/ b-in 255.0))))
+)
 
-  (charms/ll:init-color +GREEN_DARK1_ID+ 500 800 500)
-  (--init-color-pair +OTHERS_COLOR_PAIR+ +OTHERS_COLOR_PAIR_ID+
-                     charms/ll:COLOR_BLACK +GREEN_DARK1_ID+)
+(defconstant +RED_SHIFT_FACTOR+ 0.7)
+(defconstant +GREEN_SHIFT_FACTOR+ 0.7)
 
-  (charms/ll:init-color +GREEN1_REDDISH_ID+ 710 835 235)
-  (--init-color-pair +PLAYER_HURTING_COLOR_PAIR+ +PLAYER_HURTING_COLOR_PAIR_ID+
-                     charms/ll:COLOR_BLACK +GREEN1_REDDISH_ID+)
+;; `r-in` `g-in` `b-in` are 0-1000
+(defun color-reddish (r-in g-in b-in)
+  (let ((y (+ (* 0.299 r-in) (* 0.587 g-in) (* 0.114 b-in))))
+    (values (min 1000 (round (+ y (* (- 1000 y) +RED_SHIFT_FACTOR+ 0.7) (* (- r-in y) (- 1.0 +RED_SHIFT_FACTOR+)))))
+            (max 0    (round (+ y (* (- g-in y) (- 1.0 (* +RED_SHIFT_FACTOR+ 0.5))))))
+            (max 0    (round (+ y (* (- b-in y) (- 1.0 (* +RED_SHIFT_FACTOR+ 0.8))))))))
+)
 
-  (charms/ll:init-color +GREEN1_GREENISH_ID+ 0 1000 329)
-  (--init-color-pair +PLAYER_HEALING_COLOR_PAIR+ +PLAYER_HEALING_COLOR_PAIR_ID+
-                     charms/ll:COLOR_BLACK +GREEN1_GREENISH_ID+)
-
-  (charms/ll:init-color +GREEN_DARK1_REDDISH_ID+ 729 804 500)
-  (--init-color-pair +OTHERS_HURTING_COLOR_PAIR+ +OTHERS_HURTING_COLOR_PAIR_ID+
-                     charms/ll:COLOR_BLACK +GREEN_DARK1_REDDISH_ID+)
-
-  (charms/ll:init-color +GREEN_DARK1_GREENISH_ID+ 263 926 384)
-  (--init-color-pair +OTHERS_HEALING_COLOR_PAIR+ +OTHERS_HEALING_COLOR_PAIR_ID+
-                     charms/ll:COLOR_BLACK +GREEN_DARK1_GREENISH_ID+)
+;; `r-in` `g-in` `b-in` are 0-1000
+(defun color-greenish (r-in g-in b-in)
+  (let ((y (+ (* 0.299 r-in) (* 0.587 g-in) (* 0.114 b-in))))
+    (values (max 0    (round (+ y (* (- r-in y) (- 1.0 (* +GREEN_SHIFT_FACTOR+ 0.6))))))
+            (min 1000 (round (+ y (* (- 1000 y) +GREEN_SHIFT_FACTOR+ 0.45) (* (- g-in y) (- 1.0 +GREEN_SHIFT_FACTOR+)))))
+            (max 0    (round (+ y (* (- b-in y) (- 1.0 (* +GREEN_SHIFT_FACTOR+ 0.8))))))))
 )
 
 ;; ---------------------------------------------------------------------------------------------------------
@@ -215,10 +205,62 @@
 
 ;; ---------------------------------------------------------------------------------------------------------
 
+(defstruct team
+  color-default
+  color-hurting
+  color-healing
+  spawn-center
+  spawn-radius
+  count)
+;; [<team>] or `nil` (if before initialization)
+(defvar *teams* nil)
+(defvar *player-team-id* 0)
+
+(defun init-teams (config-obj-in)
+  (setq *player-team-id* (getf config-obj-in :self-team))
+  (unless *player-team-id*
+    (setq *player-team-id* 0))
+
+  (let ((config-teams (getf config-obj-in :teams)))
+    (unless config-teams
+      (error "No teams defined in ~A" +CONFIG_FILE_PATH+))
+
+    (setq *teams* (make-array (length config-teams) :element-type 'team))
+
+    (loop for cur-config-team in config-teams
+          for i from 0 do
+      (let ((config-color-triple (getf cur-config-team :color))
+            (config-spawn-center (getf cur-config-team :spawn-center)))
+        (multiple-value-bind (r-default g-default b-default)
+            (color-255-to-1000 (getf config-color-triple :r)
+                               (getf config-color-triple :g)
+                               (getf config-color-triple :b))
+          (multiple-value-bind (r-reddish g-reddish b-reddish)
+              (color-reddish r-default g-default b-default)
+            (multiple-value-bind (r-greenish g-greenish b-greenish)
+                (color-greenish r-default g-default b-default)
+              (let ((team-default-color-id (--init-color r-default g-default b-default))
+                    (team-reddish-color-id (--init-color r-reddish g-reddish b-reddish))
+                    (team-greenish-color-id (--init-color r-greenish g-greenish b-greenish)))
+                (setf (aref *teams* i)
+                      (make-team :color-default (--init-color-pair charms/ll:COLOR_BLACK team-default-color-id)
+                                 :color-hurting (--init-color-pair charms/ll:COLOR_BLACK team-reddish-color-id)
+                                 :color-healing (--init-color-pair charms/ll:COLOR_BLACK team-greenish-color-id)
+                                 :spawn-center (cons (getf config-spawn-center :x)
+                                                     (getf config-spawn-center :y))
+                                 :spawn-radius (getf cur-config-team :spawn-radius)
+                                 :count (getf cur-config-team :count))))))))))
+)
+
+(defun load-config ()
+  (let ((config-obj (parse-data-file +CONFIG_FILE_PATH+)))
+    (init-teams config-obj))
+)
+
 (defparameter +MAP_WIDTH+ 400)
 (defparameter +MAP_HEIGHT+ 400)
 (defparameter +MAP_SPAWN_RADIUS+ 10)
-(defparameter +OTHERS_SPAWN_MAX_INIT_RADIUS+ 5)
+;; (defparameter +OTHERS_SPAWN_MAX_INIT_RADIUS+ 5)
 (defparameter +OTHERS_SPAWN_MAX_TRY_RADIUS+ 10)
 (defparameter +FLOOR_DEFAULT_CHAR_CODE+ (char-code #\Space))
 (defparameter +WALL_DEFAULT_CHAR_CODE+ (char-code #\Space))
@@ -240,9 +282,7 @@
   (id 0 :type (unsigned-byte 16))
   map-x
   map-y
-  color-pair ;; can be `nil`
-  hurting-color-pair
-  healing-color-pair
+  team-id
   (state :neutral :type entity-state)
   (health +ENTITY_MAX_HEALTH+) ;; 0 to `+ENTITY_MAX_HEALTH+`
   (prev-map-x -1)
@@ -282,7 +322,7 @@
             (charms:enable-raw-input :interpret-control-characters t)
             (charms:enable-non-blocking-mode charms:*standard-window*)
 
-            (init-all-colors)
+            (init-base-colors)
 
             (handler-case
               (let* ((main-window charms:*standard-window*)
@@ -298,9 +338,7 @@
                                                                                         :element-type '(unsigned-byte 16)
                                                                                         :initial-element 0)))
                      (first-frame-p t))
-
-                ;; (charms/ll:leaveok main-window-ptr 1)
-                ;; (charms/ll:leaveok map-pad 1)
+                (load-config)
 
                 ;; populate `map-pad` according to game state
                 (loop for x from 0 below +MAP_WIDTH+ do
@@ -327,8 +365,6 @@
                   (:quit ()
                     t)
                   (:idle ()
-                    ;; (charms/ll:resize-term 0 0)
-
                     (let* ((cur-time (get-internal-real-time))
                            (elapsed-time (- cur-time last-frame-time)))
                       (when (>= elapsed-time +REFRESH_DELTA_TIME+)
@@ -418,16 +454,7 @@
                   (or null action-type))
                 interpret-chars-input))
 (defun interpret-chars-input (char-in get-next-char-fn)
-  ;; (print-to-log-file "~& >> ~A~%" (char-code char-in))
   (case char-in
-    ;; (#\w
-    ;;   :move-cam-up)
-    ;; (#\s
-    ;;   :move-cam-down)
-    ;; (#\a
-    ;;   :move-cam-left)
-    ;; (#\d
-    ;;   :move-cam-right)
     (#\w
       :move-player-up)
     (#\s
@@ -464,8 +491,6 @@
           (#\d
             :heal-right)
           (t
-            ;; TODO: remove this one arrows are implemented
-            ;; check if non-arrow key: exit
             (unless (and next-char-in (char= #\[ next-char-in))
               :exit))))))
 )
@@ -477,34 +502,6 @@
   (case (interpret-chars-input first-input-char-in get-next-char-fn)
     (:exit
       (sdl2:push-event :quit))
-    ;; (:move-cam-up
-    ;;   (setf (game-state-moved-p game-state-in)
-    ;;         t)
-    ;;   (setf (game-state-cur-y game-state-in)
-    ;;         (clamp (1- (game-state-cur-y game-state-in))
-    ;;                0
-    ;;                max-cam-map-y)))
-    ;; (:move-cam-down
-    ;;   (setf (game-state-moved-p game-state-in)
-    ;;         t)
-    ;;   (setf (game-state-cur-y game-state-in)
-    ;;         (clamp (1+ (game-state-cur-y game-state-in))
-    ;;                0
-    ;;                max-cam-map-y)))
-    ;; (:move-cam-left
-    ;;   (setf (game-state-moved-p game-state-in)
-    ;;         t)
-    ;;   (setf (game-state-cur-x game-state-in)
-    ;;         (clamp (1- (game-state-cur-x game-state-in))
-    ;;                0
-    ;;                max-cam-map-x)))
-    ;; (:move-cam-right
-    ;;   (setf (game-state-moved-p game-state-in)
-    ;;         t)
-    ;;   (setf (game-state-cur-x game-state-in)
-    ;;         (clamp (1+ (game-state-cur-x game-state-in))
-    ;;                0
-    ;;                max-cam-map-x)))
     (:move-player-up
       (let ((player-entity (game-state-player-entity game-state-in)))
         (when (and player-entity
@@ -611,13 +608,14 @@
 )
 
 (defun get-active-color-pair-entity (entity-in)
-  (ecase (entity-state entity-in)
-    (:neutral
-      (entity-color-pair entity-in))
-    (:hurting 
-      (entity-hurting-color-pair entity-in))
-    (:healing 
-      (entity-healing-color-pair entity-in)))
+  (let ((entity-team (aref *teams* (entity-team-id entity-in))))
+    (ecase (entity-state entity-in)
+      (:neutral
+        (team-color-default entity-team))
+      (:hurting
+        (team-color-hurting entity-team))
+      (:healing
+        (team-color-healing entity-team))))
 )
 
 ;; should be called whenever `entity-in` moves on `map-pad-in`
@@ -705,34 +703,49 @@
 
 (defun on-first-frame (map-pad-in game-state-in
                        viewport-width-in viewport-height-in)
-  (let ((spawn-map-x (+ (game-state-cur-x game-state-in) (ash viewport-width-in -1)))
-        (spawn-map-y (+ (game-state-cur-y game-state-in) (ash viewport-height-in -1))))
+  (let ((player-spawn-map-x (+ (game-state-cur-x game-state-in) (ash viewport-width-in -1)))
+        (player-spawn-map-y (+ (game-state-cur-y game-state-in) (ash viewport-height-in -1))))
 
-    (clear-spawn-area map-pad-in game-state-in spawn-map-x spawn-map-y)
+    (clear-spawn-area map-pad-in game-state-in player-spawn-map-x player-spawn-map-y)
 
-    (spawn-player map-pad-in game-state-in spawn-map-x spawn-map-y)
+    (spawn-player map-pad-in game-state-in player-spawn-map-x player-spawn-map-y
+                  *player-team-id*)
 
     ;; spawn NPCs
-    (dotimes (i 10)
-      (let ((other-spawn-map-x (+ spawn-map-x (- (random (1+ (* 2 +OTHERS_SPAWN_MAX_INIT_RADIUS+))) +OTHERS_SPAWN_MAX_INIT_RADIUS+)))
-            (other-spawn-map-y (+ spawn-map-y (- (random (1+ (* 2 +OTHERS_SPAWN_MAX_INIT_RADIUS+))) +OTHERS_SPAWN_MAX_INIT_RADIUS+))))
-        (spawn-other-entity map-pad-in game-state-in
-                            other-spawn-map-x other-spawn-map-y))))
+    (loop for cur-team across *teams*
+          for i from 0 do
+      (let* ((cur-spawn-radius (team-spawn-radius cur-team))
+             (cur-spawn-center (team-spawn-center cur-team))
+             (cur-spawn-center-x (car cur-spawn-center))
+             (cur-spawn-center-y (cdr cur-spawn-center))
+             (cur-color-default (team-color-default cur-team))
+             (cur-color-hurting (team-color-hurting cur-team))
+             (cur-color-healing (team-color-healing cur-team)))
+        (dotimes (j (team-count cur-team))
+          (let ((entity-spawn-map-x (+ cur-spawn-center-x (- (random (1+ (* 2 cur-spawn-radius)))
+                                                          cur-spawn-radius)))
+                (entity-spawn-map-y (+ cur-spawn-center-y (- (random (1+ (* 2 cur-spawn-radius)))
+                                                          cur-spawn-radius))))
+            (multiple-value-bind (cur-spawn-map-x cur-spawn-map-y)
+                (get-next-available-pos game-state-in entity-spawn-map-x entity-spawn-map-y +OTHERS_SPAWN_MAX_TRY_RADIUS+)
+              (when cur-spawn-map-x
+                (spawn-entity map-pad-in game-state-in
+                              cur-spawn-map-x
+                              cur-spawn-map-y
+                              i))))))))
 )
 
-;; creates a new entity and renders it on `map-pad-in` at `map-x-in` `map-y-in` with `color-pair-in`
+;; creates a new entity and renders it on `map-pad-in` at `map-x-in` `map-y-in` with `team-id-in`
 ;; returns the created entity instance
 ;;   modifies `game-state-in` as a side effect
 (defun spawn-entity (map-pad-in game-state-in
                      map-x-in map-y-in
-                     color-pair-in hurting-color-pair-in healing-color-pair-in)
+                     team-id-in)
   (incf (game-state-cur-entity-id game-state-in))
   (let* ((cur-entity-id (game-state-cur-entity-id game-state-in))
          (ret-entity (make-entity :id cur-entity-id
                                   :map-x map-x-in :map-y map-y-in
-                                  :color-pair color-pair-in
-                                  :hurting-color-pair hurting-color-pair-in
-                                  :healing-color-pair healing-color-pair-in)))
+                                  :team-id team-id-in)))
     (setf (gethash cur-entity-id
                    (game-state-entities game-state-in))
           ret-entity)
@@ -868,12 +881,13 @@
 )
 
 (defun spawn-player (map-pad-in game-state-in
-                     map-x-in map-y-in)
+                     map-x-in map-y-in
+                     team-id-in)
   (setf (game-state-player-entity game-state-in)
         (spawn-entity map-pad-in game-state-in
                       map-x-in
                       map-y-in
-                      +PLAYER_COLOR_PAIR+ +PLAYER_HURTING_COLOR_PAIR+ +PLAYER_HEALING_COLOR_PAIR+))
+                      team-id-in))
 )
 
 (defun clear-spawn-area (map-pad-in game-state-in
@@ -882,16 +896,6 @@
     (loop for y from (- map-y-in +MAP_SPAWN_RADIUS+) below (+ map-y-in +MAP_SPAWN_RADIUS+) do
       (set-map-cell map-pad-in game-state-in
                     x y 0)))
-)
-
-(defun spawn-other-entity (map-pad-in game-state-in
-                           map-x-in map-y-in)
-  (multiple-value-bind (spawn-map-x spawn-map-y) (get-next-available-pos game-state-in map-x-in map-y-in +OTHERS_SPAWN_MAX_TRY_RADIUS+)
-    (when spawn-map-x
-      (spawn-entity map-pad-in game-state-in
-                    spawn-map-x
-                    spawn-map-y
-                    +OTHERS_COLOR_PAIR+ +OTHERS_HURTING_COLOR_PAIR+ +OTHERS_HEALING_COLOR_PAIR+)))
 )
 
 ;; returns valid map-x and map-y

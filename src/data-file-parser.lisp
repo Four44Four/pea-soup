@@ -172,6 +172,8 @@
         (--parse-atom strm-in))))
 )
 
+;; returns the thing (list, integer, float, boolean, or string) that was parsed from file at `path-in`
+;;      or throws a `file-error` if `path-in` does not have a file
 (defun parse-data-file (path-in)
   (with-open-file (strm-in path-in :direction :input
                                    :external-format :utf-8)
@@ -184,3 +186,24 @@
       ret-parsed-thing))
 )
 
+;; throws a `file-error` if `path-in` does not have a file
+;; if `path-in`'s file has a list as its base thing:
+;;   returns `t` and calls `on-pair-fn` on each top-level key-value symbol pair on `path-in`'s base list
+;;   if there is a dangling key:
+;;     the `value-in` for the last invokation of `on-pair-fn` will be `nil`
+;; else:
+;;   returns `nil`
+;; (defun incremental-top-level-parse-data-file (path-in on-pair-fn)
+;;   ;; TODO: make unit tests for this too
+;; )
+
+;; if there is no file at `path-in`:
+;;   a new file is made there with `val-in` as the only element in its base list
+;; else:
+;;   if `path-in`'s file has a list as its base thing:
+;;     returns `t` and appends `val-in` on that list
+;;   else:
+;;     returns `nil` and does nothing
+;; (defun append-or-create-data-file (path-in val-in)
+;;   ;; TODO: make unit tests for this too
+;; )
