@@ -1,10 +1,10 @@
 (in-package #:pea-soup)
 
-(eval-when (:compile-toplevel :load-toplevel :execute)
-  (defparameter +PDC_ALT_LOW_W_CHAR+ (code-char 60599))
-  (defparameter +PDC_ALT_LOW_S_CHAR+ (code-char 60595))
-  (defparameter +PDC_ALT_LOW_A_CHAR+ (code-char 60577))
-  (defparameter +PDC_ALT_LOW_D_CHAR+ (code-char 60580)))
+;; (eval-when (:compile-toplevel :load-toplevel :execute)
+;;   (defparameter +PDC_ALT_LOW_W_CHAR+ (code-char 60599))
+;;   (defparameter +PDC_ALT_LOW_S_CHAR+ (code-char 60595))
+;;   (defparameter +PDC_ALT_LOW_A_CHAR+ (code-char 60577))
+;;   (defparameter +PDC_ALT_LOW_D_CHAR+ (code-char 60580)))
 
 #+windows
   (progn
@@ -463,33 +463,41 @@
       :move-player-left)
     (#\d
       :move-player-right)
-    (#\W
+    (#\i
       :attack-up)
-    (#\S
+    (#\k
       :attack-down)
-    (#\A
+    (#\j
       :attack-left)
-    (#\D
+    (#\l
       :attack-right)
-    (#.+PDC_ALT_LOW_W_CHAR+
+    ;; (#.+PDC_ALT_LOW_W_CHAR+
+    ;;   :heal-up)
+    ;; (#.+PDC_ALT_LOW_S_CHAR+
+    ;;   :heal-down)
+    ;; (#.+PDC_ALT_LOW_A_CHAR+
+    ;;   :heal-left)
+    ;; (#.+PDC_ALT_LOW_D_CHAR+
+    ;;   :heal-right)
+    (#\I
       :heal-up)
-    (#.+PDC_ALT_LOW_S_CHAR+
+    (#\K
       :heal-down)
-    (#.+PDC_ALT_LOW_A_CHAR+
+    (#\J
       :heal-left)
-    (#.+PDC_ALT_LOW_D_CHAR+
+    (#\L
       :heal-right)
     (#\Esc
       (let ((next-char-in (funcall get-next-char-fn)))
         (case next-char-in
-          (#\w
-            :heal-up)
-          (#\s
-            :heal-down)
-          (#\a
-            :heal-left)
-          (#\d
-            :heal-right)
+          ;; (#\w
+          ;;   :heal-up)
+          ;; (#\s
+          ;;   :heal-down)
+          ;; (#\a
+          ;;   :heal-left)
+          ;; (#\d
+          ;;   :heal-right)
           (t
             (unless next-char-in;(and next-char-in (char= #\[ next-char-in))
               :exit))))))
