@@ -193,9 +193,29 @@
 ;;     the `value-in` for the last invokation of `on-pair-fn` will be `nil`
 ;; else:
 ;;   returns `nil`
-;; (defun incremental-top-level-parse-data-file (path-in on-pair-fn)
-;;   ;; TODO: make unit tests for this too
-;; )
+;; `on-pair-fn` is a function that takes in `(<key-in> <value-in>)`
+(defun incremental-top-level-parse-data-file (path-in on-pair-fn)
+  (with-open-file (strm-in path-in :direction :input
+                                   :external-format :utf-8)
+    (--parse-past-junk strm-in)
+    (let ((first-char (read-char strm-in nil nil)))
+      (when (and first-char (char= #\( first-char))
+        (loop for _ = (--parse-past-junk strm-in)
+              for next-char = (peek-char nil strm-in nil nil)
+              unless next-char do (error "EOF reached before end of list...")
+              until (char= #\) next-char) do
+          (funcall on-pair-fn (--parse-thing strm-in 1)
+                              (progn
+                                (--parse-past-junk strm-in)
+                                (case (peek-char nil strm-in nil nil)
+                                  (#\)
+                                    nil)
+                                  ((nil)
+                                    (error "EOF reached while parsing for a value..."))
+                                  (otherwise
+                                    (--parse-thing strm-in 1))))))
+        t)))
+)
 
 ;; if there is no file at `path-in`:
 ;;   a new file is made there with `val-in` as the only element in its base list
