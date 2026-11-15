@@ -450,8 +450,6 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
-;; TODO: check for `run-bfs-pathfind` when up against sides/corners
-
 (test-equal "run-bfs-pathfind 1" '(t :left)
   (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
     (multiple-value-list (run-bfs-pathfind +MAP_WALL_DATA+ map-entity-data :left
@@ -714,6 +712,38 @@
                                          11 19
                                          18 13)))))
 
+(test-equal "run-bfs-pathfind 41" '(t :left)
+  (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
+    (multiple-value-list (run-bfs-pathfind +MAP_WALL_DATA+ map-entity-data :left
+                                       10 1
+                                       #(0 8
+                                         0 4
+                                         0 13)))))
+
+(test-equal "run-bfs-pathfind 42" '(t :down)
+  (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
+    (multiple-value-list (run-bfs-pathfind +MAP_WALL_DATA+ map-entity-data :left
+                                       4 0
+                                       #(3 6
+                                         0 4)))))
+
+(test-equal "run-bfs-pathfind 43" '(t :right)
+  (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
+    (multiple-value-list (run-bfs-pathfind +MAP_WALL_DATA+ map-entity-data :down
+                                       3 36
+                                       #(8 38)))))
+
+(test-equal "run-bfs-pathfind 44" '(t :up)
+  (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
+    (multiple-value-list (run-bfs-pathfind +MAP_WALL_DATA+ map-entity-data :right
+                                       30 36
+                                       #(30 38)))))
+
+(test-equal "run-bfs-pathfind 45" '(t :left)
+  (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
+    (multiple-value-list (run-bfs-pathfind +MAP_WALL_DATA+ map-entity-data :up
+                                       31 3
+                                       #(36 0)))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
