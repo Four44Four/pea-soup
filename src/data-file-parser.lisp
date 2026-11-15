@@ -49,22 +49,22 @@
       (if dot-pos
         ;; float
         (let* ((first-char (char token-in 0))
-               (int-part (subseq token-in
-                                 (if (or (char= first-char #\+) (char= first-char #\-))
-                                   1
-                                   0)
-                                 dot-pos))
-               (frc-part (subseq token-in (1+ dot-pos)))
+               (sign-p (or (char= first-char #\+) (char= first-char #\-)))
+               (int-start-pos (if sign-p 1 0))
+               (frc-start-pos (1+ dot-pos))
+               (frc-length (- (length token-in)
+                              frc-start-pos))
                (num-sign (if (char= first-char #\-)
                            -1
                            1)))
-          (when (or (zerop (length int-part))
-                    (zerop (length frc-part)))
-            (error))
-          (* num-sign
-             (+ (parse-integer int-part)
-                (/ (parse-integer frc-part)
-                   (expt 10.0d0 (length frc-part))))))
+          (when (or (= int-start-pos dot-pos)
+                    (zerop frc-length))
+            (error "Invalid float"))
+          (float (* num-sign
+                    (+ (parse-integer token-in :start int-start-pos :end dot-pos)
+                       (/ (parse-integer token-in :start frc-start-pos)
+                          (expt 10 frc-length))))
+                 1.0d0))
         ;; integer
         (parse-integer token-in)))
     (error ()
@@ -112,7 +112,9 @@
                      (loop for cur-char = (peek-char nil strm-in nil nil)
                            until (or (null cur-char)
                                      (--whitespace-p cur-char)
-                                     (member cur-char '(#\( #\) #\" #\;)))
+                                     (case cur-char
+                                       ((#\( #\) #\" #\;)
+                                         t)))
                            do (write-char (read-char strm-in) str-out)))))
     (cond
       ((zerop (length cur-token))
@@ -123,7 +125,7 @@
           (error "Key is too long, limit: ~A" +MAX_KEY_LENGTH+))
         (when (= 1 (length cur-token))
           (error "Empty token is not allowed (`:`)"))
-        (intern (string-upcase (subseq cur-token 1)) :keyword))
+        (intern (nstring-upcase (subseq cur-token 1)) :keyword))
       ;; booleans (case-insensitive)
       ((string-equal cur-token "t")
         t)
