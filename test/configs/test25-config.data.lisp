@@ -1,6 +1,6 @@
 (:example-one "hi"
- :example-two "worlds"
- :example-three (:sub-example-one 67
+ :example-two "worlds")
+(:example-three (:sub-example-one 67
                  :sub-example-two (90 "thing")
-                 :sub-example-three -9.0)
- :example-four ("something" "else" "is" "cool"))
+                 :sub-example-three -9.0))
+("something" "else" "is" "cool")

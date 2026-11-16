@@ -1,3 +1,3 @@
-(:example-one "hello"
- :example-two (218 -29.3 992 "blown")
- :example-three (:something (:else "wow"))
+:what
+:umm
+(9.0 27 "whatever\nman")

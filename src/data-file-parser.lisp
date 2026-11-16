@@ -18,15 +18,22 @@
   (stream nil :type (or null stream))
   (buffer (make-string +CHUNK_READER_BUF_SIZE+ :element-type 'character)
               :type simple-string)
+  ;; the below 2 *-poses are indicies within `buffer`, not positions in `stream`
   (cur-pos 0 :type fixnum)
   (end-pos 0 :type fixnum)
 )
 
 (declaim (inline --fill-next-chunk
                  --chunked-peek-char
-                 --chunked-read-char))
+                 --chunked-read-char
+                 ;; --chunked-goto-end
+                 ;; --fill-prev-chunk
+                 ;; --fill-chunk-at-file-pos
+                 ;; --chunked-peek-prev-char
+                 ;; --chunked-read-prev-char
+           ))
 
-;; returns the amount of characters read from `chunk-reader-in`'s stream
+;; returns if any characters were read from `chunk-reader-in`'s stream
 (declaim (ftype (function (stream-chunk-reader)
                   boolean)
                 --fill-next-chunk))
@@ -62,6 +69,9 @@
 ;;      or `nil` if there is none next
 ;; increments the cur-pos of `chunk-reader-in` as a side effect
 ;; can fill in the next chunk as a side effect in `chunk-reader-in` if the current chunk is exhausted (resets cur-pos and end-pos)
+(declaim (ftype (function (stream-chunk-reader)
+                  (or null character))
+                --chunked-read-char))
 (defun --chunked-read-char (chunk-reader-in)
   (declare (type stream-chunk-reader chunk-reader-in)
            (optimize (speed 3) (safety 1) (debug 0)))
@@ -74,6 +84,101 @@
                   (stream-chunk-reader-cur-pos chunk-reader-in))
       (incf (stream-chunk-reader-cur-pos chunk-reader-in))))
 )
+
+;; ;; moves `chunk-reader-in`'s stream to its end
+;; ;;   `--fill-prev-chunk` can be safely called subsequently
+;; ;; returns if going to the end succeeded or not
+;; (declaim (ftype (function (stream-chunk-reader)
+;;                   boolean)
+;;                 --chunked-goto-end))
+;; (defun --chunked-goto-end (chunk-reader-in)
+;;   (declare (type stream-chunk-reader chunk-reader-in)
+;;            (optimize (speed 3) (safety 1) (debug 0)))
+;;   (let ((strm-in (stream-chunk-reader-stream chunk-reader-in)))
+;;     (file-position strm-in (file-length strm-in)))
+;; )
+
+;; ;; returns if any characters were read from `chunk-reader-in`'s stream
+;; (declaim (ftype (function (stream-chunk-reader)
+;;                   boolean)
+;;                 --fill-prev-chunk))
+;; (defun --fill-prev-chunk (chunk-reader-in)
+;;   (declare (type stream-chunk-reader chunk-reader-in)
+;;            (optimize (speed 3) (safety 1) (debug 0)))
+;;   (let* ((strm-in (stream-chunk-reader-stream chunk-reader-in))
+;;          (buffer-in (stream-chunk-reader-buffer chunk-reader-in))
+;;          (prev-strm-pos (file-position strm-in))
+;;          (decremented-strm-pos (max 0
+;;                                     (- prev-strm-pos
+;;                                        (length buffer-in))))
+;;          (read-count (- prev-strm-pos decremented-strm-pos)))
+;;     (file-position strm-in decremented-strm-pos)
+;;     (let* ((end-pos (read-sequence buffer-in strm-in :end read-count))
+;;            (end-pos-plusp (plusp end-pos)))
+;;       ;; put the r/w pointer back where it was before `read-sequence`
+;;       (file-position strm-in decremented-strm-pos)
+;;       (if end-pos-plusp
+;;         (setf (stream-chunk-reader-cur-pos chunk-reader-in) (1- end-pos)
+;;               (stream-chunk-reader-end-pos chunk-reader-in) end-pos)
+;;         (setf (stream-chunk-reader-cur-pos chunk-reader-in) 0
+;;               (stream-chunk-reader-end-pos chunk-reader-in) 0))
+;;       end-pos-plusp))
+;; )
+
+;; (deftype chunk-reader-side ()
+;;   `(member :next :prev))
+
+;; ;; returns if any characters were read from `chunk-reader-in`'s stream
+;; ;; `side-in` can be `:next` to get the chunk starting at `file-pos-in`
+;; ;;        or can be `:prev` to get the chunk before `file-pos-in`
+;; (declaim (ftype (function (stream-chunk-reader (integer 0 *) chunk-reader-side)
+;;                   boolean)
+;;                 --fill-chunk-at-file-pos))
+;; (defun --fill-chunk-at-file-pos (chunk-reader-in file-pos-in side-in)
+;;   (declare (type stream-chunk-reader chunk-reader-in)
+;;            (type (integer 0 *) file-pos-in)
+;;            (type chunk-reader-side side-in)
+;;            (optimize (speed 3) (safety 1) (debug 0)))
+;;   (file-position (stream-chunk-reader-stream chunk-reader-in)
+;;                  file-pos-in)
+;;   (if (eq :next side-in)
+;;     (--fill-next-chunk chunk-reader-in)
+;;     (--fill-prev-chunk chunk-reader-in))
+;; )
+
+;; ;; returns the prev character in `chunk-reader-in`
+;; ;;      or `nil` if there is none previously
+;; ;; can fill in the prev chunk as a side effect in `chunk-reader-in` if the current chunk is exhausted (resets cur-pos and end-pos)
+;; (declaim (ftype (function (stream-chunk-reader)
+;;                   (or null character))
+;;                 --chunked-peek-prev-char))
+;; (defun --chunked-peek-prev-char (chunk-reader-in)
+;;   (declare (type stream-chunk-reader chunk-reader-in)
+;;            (optimize (speed 3) (safety 1) (debug 0)))
+;;   (when (or (>= (stream-chunk-reader-cur-pos chunk-reader-in)
+;;                 0)
+;;             (--fill-prev-chunk chunk-reader-in))
+;;     (schar (stream-chunk-reader-buffer chunk-reader-in)
+;;            (stream-chunk-reader-cur-pos chunk-reader-in)))
+;; )
+
+;; ;; returns the prev character in `chunk-reader-in`
+;; ;;      or `nil` if there is none previously
+;; ;; decrements the cur-pos of `chunk-reader-in` as a side effect
+;; ;; can fill in the prev chunk as a side effect in `chunk-reader-in` if the current chunk is exhausted (resets cur-pos and end-pos)
+;; (declaim (ftype (function (stream-chunk-reader)
+;;                   (or null character))
+;;                 --chunked-read-prev-char))
+;; (defun --chunked-read-prev-char (chunk-reader-in)
+;;   (declare (type stream-chunk-reader chunk-reader-in)
+;;            (optimize (speed 3) (safety 1) (debug 0)))
+;;   (when (or (>= (stream-chunk-reader-cur-pos chunk-reader-in)
+;;                 0)
+;;             (--fill-prev-chunk chunk-reader-in))
+;;     (prog1 (schar (stream-chunk-reader-buffer chunk-reader-in)
+;;                   (stream-chunk-reader-cur-pos chunk-reader-in))
+;;       (decf (stream-chunk-reader-cur-pos chunk-reader-in))))
+;; )
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
@@ -162,6 +267,8 @@
                 (write-char #\Return str-out))
               (#\t
                 (write-char #\Tab str-out))
+              (#\v
+                (write-char #\Vt str-out))
               (t
                 (write-char escaped-char str-out)))))
         ;; normal characters
@@ -253,47 +360,80 @@
       ret-parsed-thing))
 )
 
+;; incrementally parses a newline delimited data file
 ;; throws a `file-error` if `path-in` does not have a file
 ;; if `path-in`'s file has a list as its base thing:
-;;   returns `t` and calls `on-pair-fn` on each top-level key-value symbol pair on `path-in`'s base list
-;;   if there is a dangling key:
-;;     the `value-in` for the last invokation of `on-pair-fn` will be `nil`
+;;   returns `t` and calls `on-thing-fn` on each newline delimited thing in `path-in`
 ;; else:
 ;;   returns `nil`
-;; `on-pair-fn` is a function that takes in `(<key-in> <value-in>)`
-(defun incremental-top-level-parse-data-file (path-in on-pair-fn)
+;; `on-thing-fn` is a function that takes in `(<data-object-in>)`
+(defun incremental-parse-nd-data-file (path-in on-thing-fn)
   (with-open-file (strm-in path-in :direction :input
                                    :external-format :utf-8)
     (let ((chunk-reader (make-stream-chunk-reader :stream strm-in)))
-      (--parse-past-junk chunk-reader)
-      (let ((first-char (--chunked-read-char chunk-reader)))
-        (when (and first-char (char= #\( first-char))
-          (loop for _ = (--parse-past-junk chunk-reader)
-                for next-char = (--chunked-peek-char chunk-reader)
-                unless next-char do (error "EOF reached before end of list...")
-                until (char= #\) next-char) do
-            (funcall on-pair-fn (--parse-thing chunk-reader 1)
-                                (progn
-                                  (--parse-past-junk chunk-reader)
-                                  (case (--chunked-peek-char chunk-reader)
-                                    (#\)
-                                      nil)
-                                    ((nil)
-                                      (error "EOF reached while parsing for a value..."))
-                                    (otherwise
-                                      (--parse-thing chunk-reader 1))))))
-          t))))
+      (loop for _ = (--parse-past-junk chunk-reader)
+            for next-char = (--chunked-peek-char chunk-reader)
+            while next-char do
+        (funcall on-thing-fn (--parse-thing chunk-reader 0)))
+      t))
 )
 
-;; if there is no file at `path-in`:
-;;   a new file is made there with `val-in` as the only element in its base list
-;; else:
-;;   if `path-in`'s file has a list as its base thing:
-;;     returns `t` and appends `val-in` on that list
-;;   else:
-;;     returns `nil` and does nothing
-(defun append-or-create-data-file (path-in val-in)
-  ;; TODO: make unit tests for this too
+;; TODO: check if the `cur-depth` for reading and writing are consistent
+
+(defun serialize-thing-into-stream (strm-in thing-in cur-depth)
+  (when (> cur-depth +MAX_LAYERS+)
+    (error "Too many layers: exceeded ~A layers of nesting" +MAX_LAYERS+))
+  (typecase thing-in
+    (keyword
+      (write-sequence (concatenate 'string ":" (string-downcase (symbol-name thing-in))) strm-in))
+    (float
+      (let ((*read-default-float-format* (type-of thing-in)))
+        (write-sequence (princ-to-string thing-in) strm-in)))
+    (integer
+      (write-sequence (princ-to-string thing-in) strm-in))
+    (string
+      (write-char #\" strm-in)
+      (loop for cur-char across thing-in
+            for cur-char-code = (char-code cur-char) do
+        (case cur-char
+          (#\\ (write-sequence "\\\\" strm-in))
+          (#\" (write-sequence "\\\"" strm-in))
+          (#\Newline (write-sequence "\\n" strm-in))
+          (#\Return (write-sequence "\\r" strm-in))
+          (#\Tab (write-sequence "\\t" strm-in))
+          (#\Backspace (write-sequence "\\b" strm-in))
+          (#\Page (write-sequence "\\f" strm-in))
+          (#\Vt (write-sequence "\\v" strm-in))
+          (otherwise
+            (if (or (<= 32 cur-char-code 126)
+                    (>= cur-char-code 128))
+              (write-char cur-char strm-in)
+              (error "Non-serializable character received")))))
+      (write-char #\" strm-in))
+    (boolean
+      (write-sequence (if thing-in "t" "nil") strm-in))
+    (list
+      (write-char #\( strm-in)
+      (loop for cur-thing-sublist on thing-in
+            do (serialize-thing-into-stream strm-in (car cur-thing-sublist) (1+ cur-depth))
+            when (cdr cur-thing-sublist)
+              do (write-char #\Space strm-in))
+      (write-char #\) strm-in))
+    (t
+      (error "Non-serializable thing received: ~A" thing-in)))
+)
+
+;; append newline delimited, serialized `vals-in` to file at `path-in`
+;;   creates file at `path-in` if none is there
+(defun append-or-create-nd-data-file (path-in &rest vals-in)
+  (with-open-file (strm-in path-in :direction :output
+                                   :if-exists :append
+                                   :if-does-not-exist :create
+                                   :external-format :utf-8)
+    (file-position strm-in (file-length strm-in))
+    (dolist (cur-val vals-in)
+      (serialize-thing-into-stream strm-in cur-val 1)
+      (write-char #\Newline strm-in)))
 )
 
 ;; serializes `thing-in` into a data file at `path-in`
