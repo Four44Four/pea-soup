@@ -27,10 +27,11 @@
 `(progn
 
 (defstruct ,keyed-min-heap-struct
-  (data (make-array 16 :element-type ',element-type-in
+  (data (make-array 16 :element-type '(or null ,element-type-in)
+                       :initial-element nil
                        :adjustable t
                        :fill-pointer 0)
-        :type (vector ,element-type-in))
+        :type (vector (or null ,element-type-in)))
   (index-map (make-hash-table :test ,key-hash-eql-fn)
         :type hash-table)
 )

@@ -745,6 +745,49 @@
                                        31 3
                                        #(36 0)))))
 
+(test-equal "run-bfs-pathfind 46" '(t :left)
+  (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
+    (multiple-value-list (run-bfs-pathfind +MAP_WALL_DATA+ map-entity-data nil
+                                       31 3
+                                       #(36 0)))))
+
+(test-equal "run-bfs-pathfind 47" '(t :up)
+  (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
+    (multiple-value-list (run-bfs-pathfind +MAP_WALL_DATA+ map-entity-data nil
+                                       30 36
+                                       #(30 38)))))
+
+(test-equal "run-bfs-pathfind 48" '(t :up)
+  (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
+    (multiple-value-list (run-bfs-pathfind +MAP_WALL_DATA+ map-entity-data nil
+                                       30 36
+                                       #(30 29)))))
+
+(test-equal "run-bfs-pathfind 49" '(t :up)
+  (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
+    (multiple-value-list (run-bfs-pathfind +MAP_WALL_DATA+ map-entity-data nil
+                                       30 36
+                                       #(32 26)))))
+
+(test-equal "run-bfs-pathfind 50" '(nil nil)
+  (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
+    (multiple-value-list (run-bfs-pathfind +MAP_WALL_DATA+ map-entity-data nil
+                                       30 36
+                                       #(32 25)))))
+
+(test-equal "run-bfs-pathfind 51" '(t :up)
+  (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
+    (multiple-value-list (run-bfs-pathfind +MAP_WALL_DATA+ map-entity-data nil
+                                       30 36
+                                       #(20 39)))))
+
+(test-equal "run-bfs-pathfind 52" '(nil nil)
+  (let ((map-entity-data +MAP_EMPTY_ENTITY_DATA+))
+    (multiple-value-list (run-bfs-pathfind +MAP_WALL_DATA+ map-entity-data nil
+                                       30 36
+                                       #(19 39)))))
+
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
 ;; (test-equal "get-next-run-direction-single-target 1" '(t :down)

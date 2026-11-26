@@ -1,11 +1,6 @@
 # Sprint 2
- - Create stupid AI for NPCs
-    1. They will attack adjacent enemies
-    2. They will heal adjacent allies
-    3. They will move towards damaged allies that are within 7x7 square of them
-    4. They will move towards enemies that are within 7x7 square of them
-    5. They will move around randomly
  - Implement an cache-friendly entity chunking system
+
  - Create default AIs that use a pathfind to enemies and heal/protect allies (while avoiding getting stuck)
     - This is the default AI
     - Information that an entity has:
@@ -60,6 +55,7 @@
           - Move towards that ally
        - Else:
           - Move in a random direction
+
 # Sprint 3
  - Create ego-centric neighborhood dump centered on any given entity
     - Should contain enough information to allow a movement, healing, or attack decision in the 4 directions to be made

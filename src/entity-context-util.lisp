@@ -1,6 +1,6 @@
 (in-package #:pea-soup)
 
-(defparameter +LOOK_RANGE+ 21) ;; should be an odd number
+(defparameter +LOOK_RANGE+ 21) ;; should be an odd number (can be locally shadowed to be smaller)
 (defparameter +LOOK_HALF_RANGE+ (truncate +LOOK_RANGE+ 2))
 (defparameter +LOOK_AREA+ (* +LOOK_RANGE+ +LOOK_RANGE+))
 
@@ -185,7 +185,7 @@
                          direction-in
                          src-x src-y
                          target-poses-arr)
-  (declare (type direction direction-in))
+  (declare (type (or null direction) direction-in))
 
   ;; check if invalid `target-poses-arr` format
   (when (or (zerop (length target-poses-arr))
@@ -194,13 +194,13 @@
 
 
   (let* ((rect-start-x (ecase direction-in
-                         ((:up :down) (- src-x +LOOK_HALF_RANGE+))
+                         ((:up :down nil) (- src-x +LOOK_HALF_RANGE+))
                          (:left (- src-x (1- +LOOK_RANGE+)))
                          (:right src-x)))
          (rect-start-y (ecase direction-in
                          (:up (- src-y (1- +LOOK_RANGE+)))
                          (:down src-y)
-                         ((:left :right) (- src-y +LOOK_HALF_RANGE+))))
+                         ((:left :right nil) (- src-y +LOOK_HALF_RANGE+))))
          (map-height (array-dimension map-wall-data 0))
          (map-width (array-dimension map-wall-data 1))
          (src-x (max 0 (- src-x rect-start-x)))
@@ -251,8 +251,9 @@
                    (< cur-target-y max-local-y)
                    (let ((cur-target-global-x (+ rect-start-x cur-target-x))
                          (cur-target-global-y (+ rect-start-y cur-target-y)))
-                     (and (zerop (sbit map-wall-data cur-target-global-y cur-target-global-x))
-                          (zerop (aref map-entity-data cur-target-global-y cur-target-global-x)))))
+                     ;; (and (zerop (sbit map-wall-data cur-target-global-y cur-target-global-x))
+                     ;;      (zerop (aref map-entity-data cur-target-global-y cur-target-global-x)))
+                     (zerop (sbit map-wall-data cur-target-global-y cur-target-global-x))))
           (let ((cur-target-visited-state-index (+ (* cur-target-y +LOOK_RANGE+) cur-target-x)))
             (when (= cur-target-visited-state-index src-visited-state-index)
               (return-from run-bfs-pathfind
