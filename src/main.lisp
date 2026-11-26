@@ -178,6 +178,8 @@
 ;; ---------------------------------------------------------------------------------------------------------
 
 ;; AUDIO
+(defconstant +AUDIO_CHANNEL_COUNT+ 16)
+
 (defconstant +NO_LOOP_AUDIO+ 0)
 
 (defparameter +ATTACK_MP3_PATH_REL+ "resources/glass_hit.mp3")
@@ -190,7 +192,7 @@
   `(progn
      (sdl2-mixer:init :mp3)
      (sdl2-mixer:open-audio 44100 :s16sys 2 2048)
-     (sdl2-mixer:allocate-channels 16)
+     (sdl2-mixer:allocate-channels +AUDIO_CHANNEL_COUNT+)
 
      (setq +ATTACK_MP3+ (sdl2-mixer:load-wav (merge-pathnames +ATTACK_MP3_PATH_REL+ +BASE_DIR+)))
      (setq +HEAL_MP3+ (sdl2-mixer:load-wav (merge-pathnames +HEAL_MP3_PATH_REL+ +BASE_DIR+)))
@@ -257,8 +259,8 @@
     (init-teams config-obj))
 )
 
-(defparameter +MAP_WIDTH+ 400)
-(defparameter +MAP_HEIGHT+ 400)
+(defparameter +MAP_WIDTH+ 512)
+(defparameter +MAP_HEIGHT+ 512)
 (defparameter +MAP_SPAWN_RADIUS+ 10)
 ;; (defparameter +OTHERS_SPAWN_MAX_INIT_RADIUS+ 5)
 (defparameter +OTHERS_SPAWN_MAX_TRY_RADIUS+ 10)
@@ -440,6 +442,20 @@
                 #+sbcl
                   (print-to-log-file "~%~A~%" (with-output-to-string (strm-out)
                                                 (sb-debug:backtrace 100 strm-out))))))))))
+)
+
+(declaim (inline in-map-bounds-p))
+(defun in-map-bounds-p (map-x-in map-y-in)
+  (declare (type fixnum map-x-in map-y-in)
+           (optimize (speed 3) (safety 0)))
+  (and (<= 0 map-x-in (1- +MAP_WIDTH+))
+       (<= 0 map-y-in (1- +MAP_HEIGHT+)))
+)
+
+(defun try-play-sound (sound-in)
+  (when (< (sdl2-mixer:playing -1) +AUDIO_CHANNEL_COUNT+)
+    ;; (ignore-errors)
+    (sdl2-mixer:play-channel -1 sound-in +NO_LOOP_AUDIO+))
 )
 
 (deftype action-type ()
@@ -801,16 +817,17 @@
 
 (defun get-entity-id-in-direction (game-state-in direction-in src-map-x src-map-y)
   (declare (type direction direction-in))
-  (let ((map-entity-data (game-state-map-entity-data game-state-in)))
+  (let ((target-map-x src-map-x)
+        (target-map-y src-map-y))
     (ecase direction-in
-      (:up
-        (aref map-entity-data (1- src-map-y) src-map-x))
-      (:down
-        (aref map-entity-data (1+ src-map-y) src-map-x))
-      (:left
-        (aref map-entity-data src-map-y (1- src-map-x)))
-      (:right
-        (aref map-entity-data src-map-y (1+ src-map-x)))))
+      (:up (decf target-map-y))
+      (:down (incf target-map-y))
+      (:left (decf target-map-x))
+      (:right (incf target-map-x)))
+    (if (in-map-bounds-p target-map-x target-map-y)
+      (aref (game-state-map-entity-data game-state-in)
+            target-map-y target-map-x)
+      0))
 )
 
 (defun update-state-entity (game-state-in map-pad-in entity-in entity-state-in)
@@ -848,7 +865,7 @@
         (when (< (entity-health target-entity) 0)
           (setf (entity-health target-entity)
                 0))
-        (sdl2-mixer:play-channel -1 +ATTACK_MP3+ +NO_LOOP_AUDIO+)
+        (try-play-sound +ATTACK_MP3+)
         (update-state-entity game-state-in map-pad-in target-entity :hurting)
         (maybe-remove-dead-entity game-state-in target-entity)
         target-entity)))
@@ -880,7 +897,7 @@
                   healed-amt)
             (visual-update-entity game-state-in map-pad-in entity-in)
             (maybe-remove-dead-entity game-state-in entity-in)))
-        (sdl2-mixer:play-channel -1 +HEAL_MP3+ +NO_LOOP_AUDIO+)
+        (try-play-sound +HEAL_MP3+)
         (update-state-entity game-state-in map-pad-in target-entity :healing)
         target-entity)))
 )
@@ -897,10 +914,14 @@
 
 (defun clear-spawn-area (map-pad-in game-state-in
                          map-x-in map-y-in)
-  (loop for x from (- map-x-in +MAP_SPAWN_RADIUS+) below (+ map-x-in +MAP_SPAWN_RADIUS+) do
-    (loop for y from (- map-y-in +MAP_SPAWN_RADIUS+) below (+ map-y-in +MAP_SPAWN_RADIUS+) do
-      (set-map-cell map-pad-in game-state-in
-                    x y 0)))
+  (let ((start-x (max 0 (- map-x-in +MAP_SPAWN_RADIUS+)))
+        (start-y (max 0 (- map-y-in +MAP_SPAWN_RADIUS+)))
+        (end-x-exc (+ map-x-in +MAP_SPAWN_RADIUS+))
+        (end-y-exc (+ map-y-in +MAP_SPAWN_RADIUS+)))
+    (loop for x from start-x below end-x-exc do
+      (loop for y from start-y below end-y-exc do
+        (set-map-cell map-pad-in game-state-in
+                      x y 0))))
 )
 
 ;; returns valid map-x and map-y
@@ -975,28 +996,32 @@
 ;; returns a list of `(cons <entity-id> <direction-from-entity-*-in>)`
 ;; in the 4 cardinal directions from `entity-x-in` `entity-y-in`
 (defun get-adjacent-entities (game-state-in entity-x-in entity-y-in)
-  (let* ((map-entity-data (game-state-map-entity-data game-state-in))
-         (up-entity-id (aref map-entity-data (1- entity-y-in) entity-x-in))
-         (down-entity-id (aref map-entity-data (1+ entity-y-in) entity-x-in))
-         (left-entity-id (aref map-entity-data entity-y-in (1- entity-x-in)))
-         (right-entity-id (aref map-entity-data entity-y-in (1+ entity-x-in)))
-         (ret-data '()))
-    (unless (zerop up-entity-id)
-      (push (cons up-entity-id
-                  :up)
-            ret-data))
-    (unless (zerop down-entity-id)
-      (push (cons down-entity-id
-                  :down)
-            ret-data))
-    (unless (zerop left-entity-id)
-      (push (cons left-entity-id
-                  :left)
-            ret-data))
-    (unless (zerop right-entity-id)
-      (push (cons right-entity-id
-                  :right)
-            ret-data))
+  (let ((map-entity-data (game-state-map-entity-data game-state-in))
+        (ret-data '()))
+    (when (> entity-y-in 0)
+      (let ((up-entity-id (aref map-entity-data (1- entity-y-in) entity-x-in)))
+        (unless (zerop up-entity-id)
+          (push (cons up-entity-id
+                      :up)
+                ret-data))))
+    (when (> entity-x-in 0)
+      (let ((left-entity-id (aref map-entity-data entity-y-in (1- entity-x-in))))
+        (unless (zerop left-entity-id)
+          (push (cons left-entity-id
+                      :left)
+                ret-data))))
+    (when (< entity-y-in (1- +MAP_HEIGHT+))
+      (let ((down-entity-id (aref map-entity-data (1+ entity-y-in) entity-x-in)))
+        (unless (zerop down-entity-id)
+          (push (cons down-entity-id
+                      :down)
+                ret-data))))
+    (when (< entity-x-in (1- +MAP_WIDTH+))
+      (let ((right-entity-id (aref map-entity-data entity-y-in (1+ entity-x-in))))
+        (unless (zerop right-entity-id)
+          (push (cons right-entity-id
+                      :right)
+                ret-data))))
     ret-data)
 )
 
@@ -1006,8 +1031,8 @@
   (let* ((map-entity-data (game-state-map-entity-data game-state-in))
          (start-x (max 0 (- entity-x-in 3)))
          (start-y (max 0 (- entity-y-in 3)))
-         (end-x-exc (+ start-x 7))
-         (end-y-exc (+ start-y 7))
+         (end-x-exc (min +MAP_WIDTH+ (+ start-x 7)))
+         (end-y-exc (min +MAP_HEIGHT+ (+ start-y 7)))
          (ret-data '()))
     (loop for cur-y from start-y below end-y-exc do
       (loop for cur-x from start-x below end-x-exc do
