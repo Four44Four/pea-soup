@@ -41,25 +41,10 @@
           :up))))
 )
 
-;; ;; returns `(values <boolean-if-the-target-is-reachable>
-;; ;;                  <:up-:down-:left-:right-nil>)`
-;; (defun get-next-run-direction-single-target (map-wall-data map-entity-data src-x src-y target-x target-y)
-;;   ;; run a pathfind on whichever rectangle `target-x` `target-y` belongs in (`:up`, `:down`, `:left`, `:right`)
-;;   (let ((target-direction (get-target-direction src-x src-y target-x target-y)))
-;;     (if target-direction
-;;       (run-bfs-pathfind map-wall-data
-;;                         map-entity-data
-;;                         target-direction
-;;                         src-x src-y
-;;                         (make-array 2 :element-type 'fixnum :initial-contents
-;;                           (list target-x target-y)))
-;;       (values nil nil)))
-;; )
-
 ;; returns `(values <boolean-if-any-target-is-reachable>
 ;;                  <:up-:down-:left-:right-nil>)`
 (defun run-pathfind (map-wall-data
-                     map-entity-data
+                     map-chunks
                      direction-in
                      src-x src-y
                      target-poses-arr)
@@ -68,7 +53,7 @@
   (multiple-value-bind (closest-x closest-y)
       (get-closest-target src-x src-y target-poses-arr)
     (multiple-value-bind (simple-1-reachable-p simple-1-next-direction)
-        (run-simple-pathfind map-wall-data map-entity-data src-x src-y closest-x closest-y
+        (run-simple-pathfind map-wall-data map-chunks src-x src-y closest-x closest-y
                              :vertical)
       (declare (type (or null direction) simple-1-next-direction))
       ;; short circuit if first simple pathfind succeeds
@@ -79,14 +64,14 @@
     (when (and (/= 0 (- closest-x src-x))
                (/= 0 (- closest-y src-y)))
       (multiple-value-bind (simple-2-reachable-p simple-2-next-direction)
-          (run-simple-pathfind map-wall-data map-entity-data src-x src-y closest-x closest-y)
+          (run-simple-pathfind map-wall-data map-chunks src-x src-y closest-x closest-y)
         (declare (type (or null direction) simple-2-next-direction))
         ;; short circuit if second simple pathfind succeeds
         (when simple-2-reachable-p
           (return-from run-pathfind
                        (values t simple-2-next-direction))))))
   ;; attempt bfs pathfind
-  (run-bfs-pathfind map-wall-data map-entity-data direction-in src-x src-y target-poses-arr)
+  (run-bfs-pathfind map-wall-data map-chunks direction-in src-x src-y target-poses-arr)
 )
 
 ;; gets the closest target in **manhattan** distance
@@ -122,7 +107,7 @@
 ;; returns `(values <boolean-if-target-is-reachable>
 ;;                  <:up-:down-:left-:right-nil>)`
 (defun run-simple-pathfind (map-wall-data
-                            map-entity-data
+                            map-chunks
                             src-x src-y
                             target-x target-y
                             &optional vertical-first-p)
@@ -134,18 +119,20 @@
          (cur-y src-y))
     (macrolet ((go-horizontal ()
                  `(loop while (/= cur-x target-x) do
-                   (if (and (zerop (sbit map-wall-data cur-y cur-x))
-                            (zerop (aref map-entity-data cur-y cur-x)))
+                   (progn
                      (incf cur-x x-offset)
-                     (return-from run-simple-pathfind
-                                  (values nil nil)))))
+                     (unless (and (zerop (sbit map-wall-data cur-y cur-x))
+                                  (zerop (chunk-get map-chunks cur-x cur-y)))
+                       (return-from run-simple-pathfind
+                                    (values nil nil))))))
                (go-vertical ()
                  `(loop while (/= cur-y target-y) do
-                   (if (and (zerop (sbit map-wall-data cur-y cur-x))
-                            (zerop (aref map-entity-data cur-y cur-x)))
+                   (progn
                      (incf cur-y y-offset)
-                     (return-from run-simple-pathfind
-                                  (values nil nil))))))
+                     (unless (and (zerop (sbit map-wall-data cur-y cur-x))
+                                  (zerop (chunk-get map-chunks cur-x cur-y)))
+                       (return-from run-simple-pathfind
+                                    (values nil nil)))))))
       (if vertical-first-p
         (progn
           (go-vertical)
@@ -175,13 +162,13 @@
 
 ;; runs bidirectional BFS pathfinding for a single direction of square `+LOOK_RANGE+`
 ;; `map-wall-data` is a rectangular 2d array of bits (0 => floor, 1 => wall)
-;; `map-entity-data` is a rectangular 2d array of `'(unsigned-byte 32)` of the same dimentions as `map-wall-data`
+;; `map-chunks` is a rectangular 2d array of `map-chunk`s
 ;; `target-poses-arr` is an array of target coordinates `#(<x1> <y1> <x2> <y2> <...>)`
 ;;   must be even number of elements
 ;; returns `(values <boolean-if-any-target-is-reachable>
 ;;                  <:up-:down-:left-:right-nil>)`
 (defun run-bfs-pathfind (map-wall-data
-                         map-entity-data
+                         map-chunks
                          direction-in
                          src-x src-y
                          target-poses-arr)
@@ -251,8 +238,6 @@
                    (< cur-target-y max-local-y)
                    (let ((cur-target-global-x (+ rect-start-x cur-target-x))
                          (cur-target-global-y (+ rect-start-y cur-target-y)))
-                     ;; (and (zerop (sbit map-wall-data cur-target-global-y cur-target-global-x))
-                     ;;      (zerop (aref map-entity-data cur-target-global-y cur-target-global-x)))
                      (zerop (sbit map-wall-data cur-target-global-y cur-target-global-x))))
           (let ((cur-target-visited-state-index (+ (* cur-target-y +LOOK_RANGE+) cur-target-x)))
             (when (= cur-target-visited-state-index src-visited-state-index)
@@ -289,7 +274,7 @@
                                      (let ((neighbor-global-x (+ rect-start-x neighbor-x))
                                            (neighbor-global-y (+ rect-start-y neighbor-y)))
                                        (and (zerop (sbit map-wall-data neighbor-global-y neighbor-global-x))
-                                            (zerop (aref map-entity-data neighbor-global-y neighbor-global-x)))))
+                                            (zerop (chunk-get map-chunks neighbor-global-x neighbor-global-y)))))
                            do
                        (let* ((next-visited-state-index (+ (* neighbor-y +LOOK_RANGE+) neighbor-x))
                               (next-visited-state (aref *pathfind-visited-state-arr* next-visited-state-index)))

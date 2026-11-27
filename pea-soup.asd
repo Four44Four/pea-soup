@@ -7,6 +7,7 @@
                 :serial t
                 :components ((:file "general-util")
                              (:file "data-file-parser")
+                             (:file "map-and-entities")
                              (:file "entity-context-util")
                              (:file "keyed-min-heap")
                              (:file "timer-util")

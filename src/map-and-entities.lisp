@@ -1,0 +1,376 @@
+(in-package #:pea-soup)
+
+(defparameter +MAP_WIDTH+ 512)
+(defparameter +MAP_HEIGHT+ 512)
+(defparameter +CHUNK_SHIFT+ 4) ;; 16 (4 bits)
+(defparameter +CHUNK_INV_SHIFT+ (- +CHUNK_SHIFT+))
+(defparameter +CHUNK_SIZE+ (ash 1 +CHUNK_SHIFT+))
+(defparameter +CHUNK_MASK+ (1- +CHUNK_SIZE+))
+(defparameter +CHUNK_AREA+ (* +CHUNK_SIZE+ +CHUNK_SIZE+))
+(defparameter +CHUNKS_PER_ROW+ (ceiling +MAP_WIDTH+ +CHUNK_SIZE+))
+(defparameter +CHUNKS_PER_COL+ (ceiling +MAP_HEIGHT+ +CHUNK_SIZE+))
+(defparameter +FLOOR_DEFAULT_CHAR_CODE+ (char-code #\Space))
+(defparameter +WALL_DEFAULT_CHAR_CODE+ (char-code #\Space))
+(defparameter +ENTITY_MAX_HEALTH+ 100)
+
+(deftype entity-id ()
+  '(unsigned-byte 16))
+
+(deftype entity-state ()
+  `(member :neutral :hurting :healing))
+
+;; 2^8 = 256, each chunk at `+CHUNK_SHIFT+` = 4 has an area of 256
+;; will need to change to a different `unsigned-byte` size if `+CHUNK_SHIFT+` increases
+(deftype chunk-active-tiles-idx ()
+  '(unsigned-byte 8))
+
+
+(defstruct entity
+  (id 0 :type entity-id)
+  map-x
+  map-y
+  team-id
+  (chunk-active-tiles-idx 0 :type chunk-active-tiles-idx)
+  (state :neutral :type entity-state)
+  (health +ENTITY_MAX_HEALTH+) ;; 0 to `+ENTITY_MAX_HEALTH+`
+  (prev-map-x -1)
+  (prev-map-y -1)
+  (prev-display-wall-p nil)
+)
+
+(defstruct map-chunk
+  (entity-data (make-array '(0 0) :element-type 'entity-id)
+               :type (simple-array entity-id (* *)))
+  (active-tiles (make-array 0 :element-type 'chunk-active-tiles-idx)
+                :type (simple-array chunk-active-tiles-idx (*)))
+  (entity-count 0 :type (unsigned-byte 16))
+)
+
+(declaim (inline in-map-bounds-p
+                 --get-chunk-coord --get-chunk-local-coord --get-chunk-flat-entity-data-idx
+                 chunk-get))
+
+(defun in-map-bounds-p (map-x-in map-y-in)
+  (declare (type fixnum map-x-in map-y-in)
+           (optimize (speed 3) (safety 0)))
+  (and (<= 0 map-x-in (1- +MAP_WIDTH+))
+       (<= 0 map-y-in (1- +MAP_HEIGHT+)))
+)
+
+(defun --get-chunk-coord (global-map-coord-in)
+  (ash global-map-coord-in +CHUNK_INV_SHIFT+)
+)
+
+(defun --get-chunk-local-coord (global-map-coord-in)
+  (logand global-map-coord-in +CHUNK_MASK+)
+)
+
+(defun --get-chunk-flat-entity-data-idx (global-map-x global-map-y)
+  (logior (ash (logand global-map-y +CHUNK_MASK+)
+               +CHUNK_SHIFT+)
+          (logand global-map-x +CHUNK_MASK+))
+)
+
+(defun create-chunks (chunks-per-col-in chunks-per-row-in chunk-area-in)
+  (let ((ret-chunks (make-array (list chunks-per-col-in chunks-per-row-in)
+                                :element-type '(or null map-chunk)
+                                :initial-element nil)))
+    (loop for cur-chunk-y from 0 below chunks-per-col-in do
+      (loop for cur-chunk-x from 0 below chunks-per-row-in do
+        (setf (aref ret-chunks cur-chunk-y cur-chunk-x)
+              (make-map-chunk :entity-data (make-array (list +CHUNK_SIZE+ +CHUNK_SIZE+) :element-type 'entity-id)
+                              :active-tiles (make-array chunk-area-in :element-type 'chunk-active-tiles-idx)))))
+    ret-chunks)
+)
+
+;; returns the `entity-id` at `global-map-x-in` `global-map-y-in`
+(defun chunk-get (map-chunks-in global-map-x-in global-map-y-in)
+  (aref (map-chunk-entity-data (aref map-chunks-in (--get-chunk-coord global-map-y-in)
+                                                   (--get-chunk-coord global-map-x-in)))
+        (--get-chunk-local-coord global-map-y-in)
+        (--get-chunk-local-coord global-map-x-in))
+)
+
+;; returns `t`
+;; TODO: maybe one day handle if too many entities are inserted into a chunk, but that shouldn't be a problem for now...
+(defun chunk-insert (map-chunks-in entity-in global-map-x-in global-map-y-in)
+  (unless (plusp (entity-id entity-in))
+    (error "Cannot insert an entity with id 0 into a chunk"))
+  (let* ((chunk-in (aref map-chunks-in (--get-chunk-coord global-map-y-in)
+                                       (--get-chunk-coord global-map-x-in)))
+         (chunk-flat-entity-data-idx (--get-chunk-flat-entity-data-idx global-map-x-in global-map-y-in))
+         (chunk-target-active-tiles-idx (map-chunk-entity-count chunk-in)))
+    ;; set the entity-data slot of this chunk at `chunk-flat-entity-data-idx` to be this entity's id
+    (setf (row-major-aref (map-chunk-entity-data chunk-in) chunk-flat-entity-data-idx)
+          (entity-id entity-in))
+    ;; increment the number of entities in `chunk-in`
+    (incf (map-chunk-entity-count chunk-in))
+    ;; push the flat entity-data index of this entity's id onto this chunk's `active-tiles`
+    (setf (aref (map-chunk-active-tiles chunk-in) chunk-target-active-tiles-idx)
+          chunk-flat-entity-data-idx)
+    ;; assign this entity's active-tiles-idx to its corresponding chunk `active-tiles` index
+    (setf (entity-chunk-active-tiles-idx entity-in)
+          chunk-target-active-tiles-idx))
+
+  t
+)
+
+;; returns `t`
+(defun chunk-remove (entities-in map-chunks-in entity-in)
+  (let* ((global-map-x-in (entity-map-x entity-in))
+         (global-map-y-in (entity-map-y entity-in))
+         (chunk-in (aref map-chunks-in (--get-chunk-coord global-map-y-in)
+                                       (--get-chunk-coord global-map-x-in)))
+         (chunk-flat-entity-data-idx (--get-chunk-flat-entity-data-idx global-map-x-in global-map-y-in))
+         (final-chunk-active-tiles-idx (1- (map-chunk-entity-count chunk-in)))
+         (target-chunk-active-tiles-idx (entity-chunk-active-tiles-idx entity-in)))
+    ;; clear the entity-id at `chunk-flat-entity-data-idx` in this chunk
+    (setf (row-major-aref (map-chunk-entity-data chunk-in) chunk-flat-entity-data-idx)
+          0)
+    ;; pop-and-swap out this entity's chunk flat entity-data index from this chunk's `active-tiles`
+    ;;   only if the target and final chunk `active-tiles` indices are different (otherwise that means the target index was already the last one, no swapping needed)
+    (decf (map-chunk-entity-count chunk-in))
+    (when (/= final-chunk-active-tiles-idx target-chunk-active-tiles-idx)
+      (let ((other-flat-entity-data-idx (aref (map-chunk-active-tiles chunk-in) final-chunk-active-tiles-idx)))
+        (setf (aref (map-chunk-active-tiles chunk-in) target-chunk-active-tiles-idx)
+              other-flat-entity-data-idx)
+        ;; synchronize the `active-tiles` index of the entity that is in `other-flat-entity-data-idx` to the new index
+        (setf (entity-chunk-active-tiles-idx (gethash (row-major-aref (map-chunk-entity-data chunk-in) other-flat-entity-data-idx)
+                                                      entities-in))
+              target-chunk-active-tiles-idx))))
+
+  t
+)
+
+;; returns `t`
+;; we assume that `entity-in`'s (prev)position will be updated externally AFTER
+(defun chunk-move (entities-in map-chunks-in
+                   entity-in global-dst-map-x-in global-dst-map-y-in)
+  (let* ((global-src-map-x-in (entity-map-x entity-in))
+         (global-src-map-y-in (entity-map-y entity-in))
+         (chunk-src-map-x (--get-chunk-coord global-src-map-x-in))
+         (chunk-src-map-y (--get-chunk-coord global-src-map-y-in))
+         (chunk-dst-map-x (--get-chunk-coord global-dst-map-x-in))
+         (chunk-dst-map-y (--get-chunk-coord global-dst-map-y-in)))
+    (if (and (= chunk-src-map-x chunk-dst-map-x)
+             (= chunk-src-map-y chunk-dst-map-y))
+      ;; same chunk movement:
+      ;;   change the chunk's entity data tiles
+      ;;   update the chunk's `active-tiles` flat entity data index value at this entity's `active-tiles` index
+      (let ((chunk-in (aref map-chunks-in chunk-src-map-y chunk-src-map-x))
+            (src-chunk-flat-entity-data-idx (--get-chunk-flat-entity-data-idx global-src-map-x-in global-src-map-y-in))
+            (dst-chunk-flat-entity-data-idx (--get-chunk-flat-entity-data-idx global-dst-map-x-in global-dst-map-y-in)))
+        (setf (row-major-aref (map-chunk-entity-data chunk-in) src-chunk-flat-entity-data-idx)
+              0)
+        (setf (row-major-aref (map-chunk-entity-data chunk-in) dst-chunk-flat-entity-data-idx)
+              (entity-id entity-in))
+        (setf (aref (map-chunk-active-tiles chunk-in) (entity-chunk-active-tiles-idx entity-in))
+              dst-chunk-flat-entity-data-idx))
+      ;; different chunk movement:
+      ;;   remove from old chunk and place in new chunk (update both chunks' internals)
+      (progn
+        (chunk-remove entities-in map-chunks-in entity-in)
+        (chunk-insert map-chunks-in entity-in global-dst-map-x-in global-dst-map-y-in))))
+  t
+)
+
+(defmacro chunk-do-entities ((cur-entity-sym
+                                (entities-in map-chunks-in
+                                 chunk-x chunk-y))
+                             &rest body-in)
+  (let ((unint-map-chunks-in (gensym))
+        (unint-chunk-x (gensym))
+        (unint-chunk-y (gensym))
+        (unint-chunk-in (gensym))
+        (unint-i (gensym)))
+    `(let* ((,unint-map-chunks-in ,map-chunks-in)
+            (,unint-chunk-x ,chunk-x)
+            (,unint-chunk-y ,chunk-y)
+            (,unint-chunk-in (aref ,unint-map-chunks-in ,unint-chunk-y ,unint-chunk-x)))
+       (loop for ,unint-i from 0 below (map-chunk-entity-count ,unint-chunk-in)
+             for ,cur-entity-sym = (gethash (row-major-aref (map-chunk-entity-data ,unint-chunk-in)
+                                                            (aref (map-chunk-active-tiles ,unint-chunk-in) ,unint-i))
+                                            ,entities-in)
+             do ,@body-in)))
+)
+
+(defmacro rect-do-entities ((cur-entity-sym
+                              (entities-in map-chunks-in
+                               start-global-map-x start-global-map-y
+                               end-global-map-x-exc end-global-map-y-exc))
+                            &rest body-in)
+  (let ((unint-start-global-map-x (gensym))
+        (unint-start-global-map-y (gensym))
+        (unint-end-global-map-x-exc (gensym))
+        (unint-end-global-map-y-exc (gensym))
+        (unint-start-chunk-x (gensym))
+        (unint-start-chunk-y (gensym))
+        (unint-end-chunk-x-inc (gensym))
+        (unint-end-chunk-y-inc (gensym))
+        (unint-cur-chunk-x (gensym))
+        (unint-cur-chunk-y (gensym))
+        (unint-cur-chunk (gensym))
+        (unint-interior-chunk-x-p (gensym))
+        (unint-interior-chunk-y-p (gensym))
+        (unint-map-chunks-in (gensym))
+        (unint-i (gensym)))
+    `(let* ((,unint-start-global-map-x (clamp ,start-global-map-x 0 +MAP_WIDTH+))
+            (,unint-start-global-map-y (clamp ,start-global-map-y 0 +MAP_HEIGHT+))
+            (,unint-end-global-map-x-exc (clamp ,end-global-map-x-exc 0 +MAP_WIDTH+))
+            (,unint-end-global-map-y-exc (clamp ,end-global-map-y-exc 0 +MAP_HEIGHT+))
+            (,unint-start-chunk-x (--get-chunk-coord ,unint-start-global-map-x))
+            (,unint-start-chunk-y (--get-chunk-coord ,unint-start-global-map-y))
+            (,unint-end-chunk-x-inc (--get-chunk-coord (1- ,unint-end-global-map-x-exc)))
+            (,unint-end-chunk-y-inc (--get-chunk-coord (1- ,unint-end-global-map-y-exc)))
+            (,unint-map-chunks-in ,map-chunks-in))
+       (loop for ,unint-cur-chunk-y from ,unint-start-chunk-y to ,unint-end-chunk-y-inc
+             for ,unint-interior-chunk-y-p = (and (> ,unint-cur-chunk-y ,unint-start-chunk-y)
+                                                  (< ,unint-cur-chunk-y ,unint-end-chunk-y-inc))
+             do
+         (loop for ,unint-cur-chunk-x from ,unint-start-chunk-x to ,unint-end-chunk-x-inc
+               for ,unint-interior-chunk-x-p = (and (> ,unint-cur-chunk-x ,unint-start-chunk-x)
+                                                    (< ,unint-cur-chunk-x ,unint-end-chunk-x-inc))
+               do
+           (let ((,unint-cur-chunk (aref ,unint-map-chunks-in ,unint-cur-chunk-y ,unint-cur-chunk-x)))
+             (if (and ,unint-interior-chunk-x-p
+                      ,unint-interior-chunk-y-p)
+               ;; if this current chunk is completely inside of the rect bounds:
+               ;;   iterate over all entities in this chunk
+               (loop for ,unint-i from 0 below (map-chunk-entity-count ,unint-cur-chunk)
+                     for ,cur-entity-sym = (gethash (row-major-aref (map-chunk-entity-data ,unint-cur-chunk)
+                                                                    (aref (map-chunk-active-tiles ,unint-cur-chunk) ,unint-i))
+                                                    ,entities-in)
+                     do ,@body-in)
+               ;; else:
+               ;;   iterate over all entities in this chunk which are specifically in the rect bounds
+               (loop for ,unint-i from 0 below (map-chunk-entity-count ,unint-cur-chunk)
+                     for ,cur-entity-sym = (gethash (row-major-aref (map-chunk-entity-data ,unint-cur-chunk)
+                                                                    (aref (map-chunk-active-tiles ,unint-cur-chunk) ,unint-i))
+                                                    ,entities-in)
+                     when (and (>= (entity-map-x ,cur-entity-sym) ,unint-start-global-map-x)
+                               (>= (entity-map-y ,cur-entity-sym) ,unint-start-global-map-y)
+                               (< (entity-map-x ,cur-entity-sym) ,unint-end-global-map-x-exc)
+                               (< (entity-map-y ,cur-entity-sym) ,unint-end-global-map-y-exc))
+                     do ,@body-in)))))))
+)
+
+(defun get-entity-id-in-direction (map-chunks-in direction-in src-map-x src-map-y)
+  (declare (type direction direction-in))
+  (let ((target-map-x src-map-x)
+        (target-map-y src-map-y))
+    (ecase direction-in
+      (:up (decf target-map-y))
+      (:down (incf target-map-y))
+      (:left (decf target-map-x))
+      (:right (incf target-map-x)))
+    (if (in-map-bounds-p target-map-x target-map-y)
+      ;; (aref (game-state-map-entity-data game-state-in)
+      ;;       target-map-y target-map-x)
+      (chunk-get map-chunks-in
+                 target-map-x target-map-y)
+      0))
+)
+
+;; TODO: factor in occupied entity tiles
+;; returns valid map-x and map-y
+;;         or `nil` if none are found
+;; `max-layers-in` must be >= 1
+(defun get-next-available-pos (map-wall-data-in map-x-in map-y-in max-layers-in)
+  (let ((ret-map-x map-x-in)
+        (ret-map-y map-y-in))
+    (unless (in-map-bounds-p map-x-in map-y-in)
+      (error "`map-x-in` and `map-y-in` are not within the world bounds"))
+    ;; only attempt searching if the original `map-x-in` and `map-y-in` are not valid
+    (unless (zerop (sbit map-wall-data-in ret-map-y ret-map-x))
+      ;; square search out 1 layer at a time
+      ;;   return first valid position
+      (loop named search-loop
+            for layer-i from 1 to max-layers-in do
+        (let ((start-x   (clamp (- map-x-in layer-i) 0 +MAP_WIDTH+))
+              (end-x-inc (clamp (+ map-x-in layer-i) 0 +MAP_WIDTH+))
+              (start-y   (clamp (- map-y-in layer-i) 0 +MAP_HEIGHT+))
+              (end-y-inc (clamp (+ map-y-in layer-i) 0 +MAP_HEIGHT+)))
+          ;; top + bottom edges
+          (loop for x from start-x to end-x-inc do
+            (when (zerop (sbit map-wall-data-in start-y x))
+              (setq ret-map-x x
+                    ret-map-y start-y)
+              (return-from search-loop))
+            (when (zerop (sbit map-wall-data-in end-y-inc x))
+              (setq ret-map-x x
+                    ret-map-y end-y-inc)
+              (return-from search-loop)))
+          ;; left + right edges (excluding corners)
+          (loop for y from (1+ start-y) below end-y-inc do
+            (when (zerop (sbit map-wall-data-in y start-x))
+              (setq ret-map-x start-x
+                    ret-map-y y)
+              (return-from search-loop))
+            (when (zerop (sbit map-wall-data-in y end-x-inc))
+              (setq ret-map-x end-x-inc
+                    ret-map-y y)
+              (return-from search-loop))))
+        finally
+          (progn
+            (setq ret-map-x nil
+                  ret-map-y nil)
+            (return-from search-loop))))
+    (values ret-map-x ret-map-y))
+)
+
+;; returns a list of `(cons <entity-id> <direction-from-entity-*-in>)`
+;; in the 4 cardinal directions from `entity-x-in` `entity-y-in`
+(defun get-adjacent-entities (map-chunks-in entity-x-in entity-y-in)
+  (let (;(map-entity-data (game-state-map-entity-data game-state-in))
+        (ret-data '()))
+    (when (> entity-y-in 0)
+      (let ((up-entity-id (chunk-get map-chunks-in entity-x-in (1- entity-y-in)) ;(aref map-entity-data (1- entity-y-in) entity-x-in)
+              ))
+        (unless (zerop up-entity-id)
+          (push (cons up-entity-id
+                      :up)
+                ret-data))))
+    (when (> entity-x-in 0)
+      (let ((left-entity-id (chunk-get map-chunks-in (1- entity-x-in) entity-y-in) ;(aref map-entity-data entity-y-in (1- entity-x-in))
+              ))
+        (unless (zerop left-entity-id)
+          (push (cons left-entity-id
+                      :left)
+                ret-data))))
+    (when (< entity-y-in (1- +MAP_HEIGHT+))
+      (let ((down-entity-id (chunk-get map-chunks-in entity-x-in (1+ entity-y-in));(aref map-entity-data (1+ entity-y-in) entity-x-in)
+              ))
+        (unless (zerop down-entity-id)
+          (push (cons down-entity-id
+                      :down)
+                ret-data))))
+    (when (< entity-x-in (1- +MAP_WIDTH+))
+      (let ((right-entity-id (chunk-get map-chunks-in (1+ entity-x-in) entity-y-in);(aref map-entity-data entity-y-in (1+ entity-x-in))
+              ))
+        (unless (zerop right-entity-id)
+          (push (cons right-entity-id
+                      :right)
+                ret-data))))
+    ret-data)
+)
+
+;; returns a list of `(list <entity-id> <x> <y>)`
+;; in a 7x7 square centered on `entity-x-in` `entity-y-in`
+(defun get-near-entities (map-chunks-in entity-x-in entity-y-in)
+  (let (;(map-entity-data (game-state-map-entity-data game-state-in))
+        (start-x (max 0 (- entity-x-in 3)))
+        (start-y (max 0 (- entity-y-in 3)))
+        (end-x-exc (min +MAP_WIDTH+ (+ entity-x-in 4)))
+        (end-y-exc (min +MAP_HEIGHT+ (+ entity-y-in 4)))
+        (ret-data '()))
+    (loop for cur-y from start-y below end-y-exc do
+      (loop for cur-x from start-x below end-x-exc do
+        (let ((cur-entity-id (chunk-get map-chunks-in cur-x cur-y);(aref map-entity-data cur-y cur-x)
+                ))
+          (unless (or (zerop cur-entity-id)
+                      (and (= cur-x entity-x-in)
+                           (= cur-y entity-y-in)))
+            (push (list cur-entity-id cur-x cur-y)
+                  ret-data)))))
+    ret-data)
+)

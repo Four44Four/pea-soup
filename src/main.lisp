@@ -82,10 +82,6 @@
                  body-in))))))
 )
 
-(defun clamp (v-in min-in max-in)
-  (max min-in (min v-in max-in))
-)
-
 (defun ensure-trailing-slash (str-in)
   (if (and (> (length str-in) 0)
            (char= (char str-in (1- (length str-in)))
@@ -259,17 +255,23 @@
     (init-teams config-obj))
 )
 
-(defparameter +MAP_WIDTH+ 512)
-(defparameter +MAP_HEIGHT+ 512)
+;; (defparameter +MAP_WIDTH+ 512)
+;; (defparameter +MAP_HEIGHT+ 512)
+;; (defparameter +CHUNK_SHIFT+ 4) ;; 16 (4 bits)
+;; (defparameter +CHUNK_INV_SHIFT+ (- +CHUNK_SHIFT+))
+;; (defparameter +CHUNK_SIZE+ (ash 1 +CHUNK_SHIFT+))
+;; (defparameter +CHUNK_MASK+ (1- +CHUNK_SIZE+))
+;; (defparameter +CHUNK_AREA+ (* +CHUNK_SIZE+ +CHUNK_SIZE+))
+;; (defparameter +CHUNKS_PER_ROW+ (ceiling +MAP_WIDTH+ +CHUNK_SIZE+))
+;; (defparameter +CHUNKS_PER_COL+ (ceiling +MAP_HEIGHT+ +CHUNK_SIZE+))
 (defparameter +MAP_SPAWN_RADIUS+ 10)
-;; (defparameter +OTHERS_SPAWN_MAX_INIT_RADIUS+ 5)
+  ;; (defparameter +OTHERS_SPAWN_MAX_INIT_RADIUS+ 5)
 (defparameter +OTHERS_SPAWN_MAX_TRY_RADIUS+ 10)
-(defparameter +FLOOR_DEFAULT_CHAR_CODE+ (char-code #\Space))
-(defparameter +WALL_DEFAULT_CHAR_CODE+ (char-code #\Space))
+;; (defparameter +FLOOR_DEFAULT_CHAR_CODE+ (char-code #\Space))
+;; (defparameter +WALL_DEFAULT_CHAR_CODE+ (char-code #\Space))
 (defparameter +ENTITIES_TICK_DELTA_TIME+ (* 1 internal-time-units-per-second))
 (defparameter +ENTITY_NORMAL_ATK_DMG+ 10)
 (defparameter +ENTITY_NORMAL_HEAL_AMT+ 10)
-(defparameter +ENTITY_MAX_HEALTH+ 100)
 (defparameter +ENTITY_NO_DMG_CHAR_CODE+ (char-code #\Space))
 (defparameter +ENTITY_LIGHT_DMG_CHAR_CODE+ (char-code #\-))
 (defparameter +ENTITY_MEDIUM_DMG_CHAR_CODE+ (char-code #\O))
@@ -277,32 +279,18 @@
 (defparameter +ENTITY_REGEN_AMT_PER_TICK+ 2)
 (defparameter +ENTITIES_STATE_UPDATE_DURA_TIME+ (* 2 internal-time-units-per-second))
 
-(deftype entity-state ()
-  `(member :neutral :hurting :healing))
-
-(defstruct entity
-  (id 0 :type (unsigned-byte 16))
-  map-x
-  map-y
-  team-id
-  (state :neutral :type entity-state)
-  (health +ENTITY_MAX_HEALTH+) ;; 0 to `+ENTITY_MAX_HEALTH+`
-  (prev-map-x -1)
-  (prev-map-y -1)
-  (prev-display-wall-p nil)
-)
-
 (defstruct game-state
   map-wall-data ;; 2d array of bits (1 -> wall, 0 -> no-wall)
-  map-entity-data ;; 2d array of integers (entity ids) (0 -> no-entity, >= 1 -> entity)
+  ;; map-entity-data ;; 2d array of integers (entity ids) (0 -> no-entity, >= 1 -> entity)
+  map-chunks ;; 2d array of `map-chunks`
   ;; these represent the top left corner of the map as the "camera"
-  (cur-x 0)
-  (cur-y 0)
-  (moved-p nil)
-  (redraw-p nil)
-  (player-entity nil) ;; can be `nil`
-  (entities (make-hash-table :test #'eql))
-  (cur-entity-id 0 :type (unsigned-byte 16)) ;; starts at 1+ this value
+  (cur-x 0 :type fixnum)
+  (cur-y 0 :type fixnum)
+  (moved-p nil :type boolean)
+  (redraw-p nil :type boolean)
+  (player-entity nil :type (or null entity)) ;; can be `nil`
+  (entities (make-hash-table :test #'eql) :type hash-table)
+  (cur-entity-id 0 :type entity-id) ;; starts at 1+ this value
 )
 
 ;; ---------------------------------------------------------------------------------------------------------
@@ -335,10 +323,12 @@
                      (last-win-width 0)
                      (last-win-height 0)
                      (map-pad (charms/ll:newpad +MAP_WIDTH+ +MAP_HEIGHT+))
+                     ;; (game-state-instance (make-game-state :map-wall-data (generate-map-wall-data +MAP_WIDTH+ +MAP_HEIGHT+)
+                     ;;                                       :map-entity-data (make-array (list +MAP_HEIGHT+ +MAP_WIDTH+)
+                     ;;                                                                    :element-type 'entity-id
+                     ;;                                                                    :initial-element 0)))
                      (game-state-instance (make-game-state :map-wall-data (generate-map-wall-data +MAP_WIDTH+ +MAP_HEIGHT+)
-                                                           :map-entity-data (make-array (list +MAP_HEIGHT+ +MAP_WIDTH+)
-                                                                                        :element-type '(unsigned-byte 16)
-                                                                                        :initial-element 0)))
+                                                           :map-chunks (create-chunks +CHUNKS_PER_COL+ +CHUNKS_PER_ROW+ +CHUNK_AREA+)))
                      (first-frame-p t))
                 (load-config)
 
@@ -442,14 +432,6 @@
                 #+sbcl
                   (print-to-log-file "~%~A~%" (with-output-to-string (strm-out)
                                                 (sb-debug:backtrace 100 strm-out))))))))))
-)
-
-(declaim (inline in-map-bounds-p))
-(defun in-map-bounds-p (map-x-in map-y-in)
-  (declare (type fixnum map-x-in map-y-in)
-           (optimize (speed 3) (safety 0)))
-  (and (<= 0 map-x-in (1- +MAP_WIDTH+))
-       (<= 0 map-y-in (1- +MAP_HEIGHT+)))
 )
 
 (defun try-play-sound (sound-in)
@@ -748,7 +730,7 @@
                 (entity-spawn-map-y (+ cur-spawn-center-y (- (random (1+ (* 2 cur-spawn-radius)))
                                                           cur-spawn-radius))))
             (multiple-value-bind (cur-spawn-map-x cur-spawn-map-y)
-                (get-next-available-pos game-state-in entity-spawn-map-x entity-spawn-map-y +OTHERS_SPAWN_MAX_TRY_RADIUS+)
+                (get-next-available-pos (game-state-map-wall-data game-state-in) entity-spawn-map-x entity-spawn-map-y +OTHERS_SPAWN_MAX_TRY_RADIUS+)
               (when cur-spawn-map-x
                 (spawn-entity map-pad-in game-state-in
                               cur-spawn-map-x
@@ -762,6 +744,7 @@
 (defun spawn-entity (map-pad-in game-state-in
                      map-x-in map-y-in
                      team-id-in)
+  ;; TODO: if this hits the integer limit for `entity-id`, throw an error
   (incf (game-state-cur-entity-id game-state-in))
   (let* ((cur-entity-id (game-state-cur-entity-id game-state-in))
          (ret-entity (make-entity :id cur-entity-id
@@ -770,8 +753,10 @@
     (setf (gethash cur-entity-id
                    (game-state-entities game-state-in))
           ret-entity)
-    (setf (aref (game-state-map-entity-data game-state-in) map-y-in map-x-in)
-          cur-entity-id)
+    (chunk-insert (game-state-map-chunks game-state-in) ret-entity
+                  map-x-in map-y-in)
+    ;; (setf (aref (game-state-map-entity-data game-state-in) map-y-in map-x-in)
+    ;;       cur-entity-id)
     (visual-move-entity game-state-in map-pad-in ret-entity)
     ret-entity)
 )
@@ -782,52 +767,47 @@
 (defun move-entity (game-state-in map-pad-in
                      entity-in
                     new-map-x new-map-y)
-  (unless (or (< new-map-x 0) (>= new-map-x +MAP_WIDTH+)
-              (< new-map-y 0) (>= new-map-y +MAP_HEIGHT+)
-              (= 1 (sbit (game-state-map-wall-data game-state-in)
-                         new-map-y new-map-x))
-              (/= 0 (aref (game-state-map-entity-data game-state-in)
-                           new-map-y new-map-x)))
-    (setf (entity-prev-map-x entity-in) (entity-map-x entity-in)
-          (entity-prev-map-y entity-in) (entity-map-y entity-in)
-          (aref (game-state-map-entity-data game-state-in) new-map-y new-map-x)
-            (entity-id entity-in)
-          (aref (game-state-map-entity-data game-state-in) (entity-map-y entity-in) (entity-map-x entity-in))
-            0
-          (entity-map-x entity-in) new-map-x
-          (entity-map-y entity-in) new-map-y)
+  (let ((map-chunks-in (game-state-map-chunks game-state-in)))
+    (unless (or (< new-map-x 0) (>= new-map-x +MAP_WIDTH+)
+                (< new-map-y 0) (>= new-map-y +MAP_HEIGHT+)
+                (= 1 (sbit (game-state-map-wall-data game-state-in)
+                           new-map-y new-map-x))
+                ;; (/= 0 (aref (game-state-map-entity-data game-state-in)
+                ;;              new-map-y new-map-x))
+                (/= 0 (chunk-get map-chunks-in new-map-x new-map-y)))
+      (chunk-move (game-state-entities game-state-in) map-chunks-in
+                  entity-in
+                  new-map-x new-map-y)
 
+      (setf (entity-prev-map-x entity-in) (entity-map-x entity-in)
+            (entity-prev-map-y entity-in) (entity-map-y entity-in)
+            ;; (aref (game-state-map-entity-data game-state-in) new-map-y new-map-x)
+            ;;   (entity-id entity-in)
+            ;; (aref (game-state-map-entity-data game-state-in) (entity-map-y entity-in) (entity-map-x entity-in))
+            ;;   0
+            (entity-map-x entity-in) new-map-x
+            (entity-map-y entity-in) new-map-y)
 
-    (visual-move-entity game-state-in map-pad-in entity-in)
+      (visual-move-entity game-state-in map-pad-in entity-in)
 
-    t)
+      t))
+
 )
 
 (defun maybe-remove-dead-entity (game-state-in entity-in)
-  (let ((cur-health (entity-health entity-in)))
+  (let ((cur-health (entity-health entity-in))
+        (entities-in (game-state-entities game-state-in)))
     (when (zerop cur-health)
-      (setf (aref (game-state-map-entity-data game-state-in) (entity-map-y entity-in) (entity-map-x entity-in))
-            0)
+      ;; (setf (aref (game-state-map-entity-data game-state-in) (entity-map-y entity-in) (entity-map-x entity-in))
+      ;;       0)
+      (chunk-remove entities-in
+                    (game-state-map-chunks game-state-in)
+                    entity-in)
       (remhash (entity-id entity-in)
-               (game-state-entities game-state-in))
+               entities-in)
       (when (eq entity-in (game-state-player-entity game-state-in))
         (setf (game-state-player-entity game-state-in)
               nil))))
-)
-
-(defun get-entity-id-in-direction (game-state-in direction-in src-map-x src-map-y)
-  (declare (type direction direction-in))
-  (let ((target-map-x src-map-x)
-        (target-map-y src-map-y))
-    (ecase direction-in
-      (:up (decf target-map-y))
-      (:down (incf target-map-y))
-      (:left (decf target-map-x))
-      (:right (incf target-map-x)))
-    (if (in-map-bounds-p target-map-x target-map-y)
-      (aref (game-state-map-entity-data game-state-in)
-            target-map-y target-map-x)
-      0))
 )
 
 (defun update-state-entity (game-state-in map-pad-in entity-in entity-state-in)
@@ -856,7 +836,7 @@
   (let ((target-entity-id 0)
         (src-map-x (entity-map-x entity-in))
         (src-map-y (entity-map-y entity-in)))
-    (setq target-entity-id (get-entity-id-in-direction game-state-in direction-in src-map-x src-map-y))
+    (setq target-entity-id (get-entity-id-in-direction (game-state-map-chunks game-state-in) direction-in src-map-x src-map-y))
     (unless (zerop target-entity-id)
       (let ((target-entity (gethash target-entity-id
                                     (game-state-entities game-state-in))))
@@ -880,7 +860,7 @@
   (let ((target-entity-id 0)
         (src-map-x (entity-map-x entity-in))
         (src-map-y (entity-map-y entity-in)))
-    (setq target-entity-id (get-entity-id-in-direction game-state-in direction-in src-map-x src-map-y))
+    (setq target-entity-id (get-entity-id-in-direction (game-state-map-chunks game-state-in) direction-in src-map-x src-map-y))
     (unless (zerop target-entity-id)
       (let* ((target-entity (gethash target-entity-id
                                      (game-state-entities game-state-in)))
@@ -924,51 +904,6 @@
                       x y 0))))
 )
 
-;; returns valid map-x and map-y
-;;         or `nil` if none are found
-;; `max-layers-in` must be >= 1
-(defun get-next-available-pos (game-state-in map-x-in map-y-in max-layers-in)
-  (let ((ret-map-x map-x-in)
-        (ret-map-y map-y-in)
-        (map-wall-data (game-state-map-wall-data game-state-in)))
-    ;; only attempt searching if the original `map-x-in` and `map-y-in` are not valid
-    (unless (zerop (sbit map-wall-data ret-map-y ret-map-x))
-      ;; square search out 1 layer at a time
-      ;;   return first valid position
-      (loop named search-loop
-            for layer-i from 1 below max-layers-in do
-        (let ((start-x   (clamp (- map-x-in layer-i) 0 (1- +MAP_WIDTH+)))
-              (end-x-inc (clamp (+ map-x-in layer-i) 0 (1- +MAP_WIDTH+)))
-              (start-y   (clamp (- map-y-in layer-i) 0 (1- +MAP_HEIGHT+)))
-              (end-y-inc (clamp (+ map-y-in layer-i) 0 (1- +MAP_HEIGHT+))))
-          ;; top + bottom edges
-          (loop for x from start-x to end-x-inc do
-            (when (zerop (sbit map-wall-data start-y x))
-              (setq ret-map-x x
-                    ret-map-y start-y)
-              (return-from search-loop))
-            (when (zerop (sbit map-wall-data end-y-inc x))
-              (setq ret-map-x x
-                    ret-map-y end-y-inc)
-              (return-from search-loop)))
-          ;; left + right edges (excluding corners)
-          (loop for y from (1+ start-y) below end-y-inc do
-            (when (zerop (sbit map-wall-data y start-x))
-              (setq ret-map-x start-x
-                    ret-map-y y)
-              (return-from search-loop))
-            (when (zerop (sbit map-wall-data y end-x-inc))
-              (setq ret-map-x end-x-inc
-                    ret-map-y y)
-              (return-from search-loop))))
-        finally
-          (progn
-            (setq ret-map-x nil
-                  ret-map-y nil)
-            (return-from search-loop))))
-    (values ret-map-x ret-map-y))
-)
-
 ;; ------------------------------------------------------------------------------------------------------------
 ;; ENTITY BEHAVIORS
 ;; ------------------------------------------------------------------------------------------------------------
@@ -978,94 +913,21 @@
 
   ;; stupid move algo
   (let* ((player-entity (game-state-player-entity game-state-in))
-         (player-id (and player-entity (entity-id player-entity))))
+         (player-id (and player-entity (entity-id player-entity)))
+         (map-chunks-in (game-state-map-chunks game-state-in)))
     (do-hash-table (cur-entity-id cur-entity (game-state-entities game-state-in))
       (when (or (null player-id)
                 (/= player-id cur-entity-id))
         (or ;; try acting on adjacent entities first
-            (let ((adjacent-data (get-adjacent-entities game-state-in (entity-map-x cur-entity) (entity-map-y cur-entity))))
+            (let ((adjacent-data (get-adjacent-entities map-chunks-in (entity-map-x cur-entity) (entity-map-y cur-entity))))
               (or (attack-adjacent-enemies game-state-in map-pad-in cur-entity adjacent-data)
                   (heal-adjacent-allies game-state-in map-pad-in cur-entity adjacent-data)))
             ;; try moving towards nearby entities
             (move-to-near-entities game-state-in map-pad-in cur-entity
-                                   (get-near-entities game-state-in (entity-map-x cur-entity) (entity-map-y cur-entity)))
+                                   (get-near-entities map-chunks-in (entity-map-x cur-entity) (entity-map-y cur-entity)))
             ;; fallback to moving in a random direction when no entities nearby
             (move-randomly game-state-in map-pad-in cur-entity)))))
 )
-
-;; returns a list of `(cons <entity-id> <direction-from-entity-*-in>)`
-;; in the 4 cardinal directions from `entity-x-in` `entity-y-in`
-(defun get-adjacent-entities (game-state-in entity-x-in entity-y-in)
-  (let ((map-entity-data (game-state-map-entity-data game-state-in))
-        (ret-data '()))
-    (when (> entity-y-in 0)
-      (let ((up-entity-id (aref map-entity-data (1- entity-y-in) entity-x-in)))
-        (unless (zerop up-entity-id)
-          (push (cons up-entity-id
-                      :up)
-                ret-data))))
-    (when (> entity-x-in 0)
-      (let ((left-entity-id (aref map-entity-data entity-y-in (1- entity-x-in))))
-        (unless (zerop left-entity-id)
-          (push (cons left-entity-id
-                      :left)
-                ret-data))))
-    (when (< entity-y-in (1- +MAP_HEIGHT+))
-      (let ((down-entity-id (aref map-entity-data (1+ entity-y-in) entity-x-in)))
-        (unless (zerop down-entity-id)
-          (push (cons down-entity-id
-                      :down)
-                ret-data))))
-    (when (< entity-x-in (1- +MAP_WIDTH+))
-      (let ((right-entity-id (aref map-entity-data entity-y-in (1+ entity-x-in))))
-        (unless (zerop right-entity-id)
-          (push (cons right-entity-id
-                      :right)
-                ret-data))))
-    ret-data)
-)
-
-;; returns a list of `(list <entity-id> <x> <y>)`
-;; in a 7x7 square centered on `entity-x-in` `entity-y-in`
-(defun get-near-entities (game-state-in entity-x-in entity-y-in)
-  (let* ((map-entity-data (game-state-map-entity-data game-state-in))
-         (start-x (max 0 (- entity-x-in 3)))
-         (start-y (max 0 (- entity-y-in 3)))
-         (end-x-exc (min +MAP_WIDTH+ (+ start-x 7)))
-         (end-y-exc (min +MAP_HEIGHT+ (+ start-y 7)))
-         (ret-data '()))
-    (loop for cur-y from start-y below end-y-exc do
-      (loop for cur-x from start-x below end-x-exc do
-        (let ((cur-entity-id (aref map-entity-data cur-y cur-x)))
-          (unless (or (zerop cur-entity-id)
-                      (and (= cur-x entity-x-in)
-                           (= cur-y entity-y-in)))
-            (push (list cur-entity-id cur-x cur-y)
-                  ret-data)))))
-    ret-data)
-)
-
-;; ;; returns new instance of filtered `near-data-in`
-;; ;; `near-data-in` is a list of `(list <entity-id> <x> <y>)`
-;; (defun filter-near-allies (game-state-in near-data-in entity-in)
-;;   (let ((team-id-in (entity-team-id entity-in))
-;;         (entities-in (game-state-entities game-state-in)))
-;;     (loop for cur-data in near-data-in
-;;           when (= team-id-in
-;;                   (entity-team-id (gethash (car cur-data) entities-in)))
-;;           collect cur-data))
-;; )
-
-;; ;; returns new instance of filtered `near-data-in`
-;; ;; `near-data-in` is a list of `(list <entity-id> <x> <y>)`
-;; (defun filter-near-enemies (game-state-in near-data-in entity-in)
-;;   (let ((team-id-in (entity-team-id entity-in))
-;;         (entities-in (game-state-entities game-state-in)))
-;;     (loop for cur-data in near-data-in
-;;           when (/= team-id-in
-;;                    (entity-team-id (gethash (car cur-data) entities-in)))
-;;           collect cur-data))
-;; )
 
 ;; attacks an enemy entity from `adjacent-data-in` if one was present
 ;; returns `nil` if no entity was found for this step
@@ -1123,7 +985,8 @@
 
     (multiple-value-bind (pathfind-reachable-p pathfind-next-direction)
         (let ((map-wall-data (game-state-map-wall-data game-state-in))
-              (map-entity-data (game-state-map-entity-data game-state-in))
+              ;(map-entity-data (game-state-map-entity-data game-state-in))
+              (map-chunks-in (game-state-map-chunks game-state-in))
               (near-poses (make-array (* 2 (length near-entities-filtered))
                                       :element-type 'fixnum))
               (+LOOK_RANGE+ 7)
@@ -1134,7 +997,7 @@
             (setf (aref near-poses i)      (entity-map-x cur-entity)
                   (aref near-poses (1+ i)) (entity-map-y cur-entity)))
           ;; pathfind to the nearest entity
-          (run-bfs-pathfind map-wall-data map-entity-data
+          (run-bfs-pathfind map-wall-data map-chunks-in
                             nil
                             x-in y-in
                             near-poses))

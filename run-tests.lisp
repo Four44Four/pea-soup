@@ -12,6 +12,7 @@
   (load (uiop:subpathname cur-dir-path "test/tests/keyed-min-heap-tests.lisp"))
   (load (uiop:subpathname cur-dir-path "test/tests/pathfind-tests.lisp"))
   (load (uiop:subpathname cur-dir-path "test/tests/data-file-parse-tests.lisp"))
+  (load (uiop:subpathname cur-dir-path "test/tests/chunk-tests.lisp"))
   )
 
 (in-package #:pea-soup)
