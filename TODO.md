@@ -1,6 +1,4 @@
 # Sprint 2
- - Implement an cache-friendly entity chunking system
-
  - Create default AIs that use a pathfind to enemies and heal/protect allies (while avoiding getting stuck)
     - This is the default AI
     - Information that an entity has:
