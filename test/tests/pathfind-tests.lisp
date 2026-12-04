@@ -2,25 +2,25 @@
 
 ;;                  |                |        
 ;; +----------------------------------------+ 
-;; |                        ##     #####   #| 
-;; |                      #####           ##| 
+;; |  4   3                 ##     #####   #| 
+;; |          4           #####           ##| 
 ;; |                      ##       ###     #| 
-;; |                ###   #         ##   ###| 
-;; |                 ##            #        | 
-;; |                          ##      ###   | 
-;; |                        ###      ##     | 
+;; |1   e           ###   #         ##   ###| 
+;; |           2     ##            #        | 
+;; |         4                ##      ###   | 
+;; |   3                    ###      ##     | 
 ;; |                          #        ##   | 
-;; |                              ###      #| 
-;; |                            #####     ##| 
+;; |       2                      ###      #| 
+;; |                   3        #####     ##| 
 ;; |                ##  #########       ####| 
-;; |                ##  #########  ###    ##| 
-;; |            ######  ##     ##  ###    ##| 
-;; |            ######  ##  #####  ###    ##| 
-;; |            ##          #####  ###    ##| 
+;; |                ## 1#########  ###    ##| 
+;; |            ######  ##   14##  ###    ##| 
+;; |            ######EE##EE#####  ###    ##| 
+;; |5           ## 2E    e  #####  ###    ##| 
 ;; |            ##  ##   ######    #########| 
-;; |            ##  ##            ##########|+
+;; |            ##  ##      2     ##########|+
 ;; |       #######  ###########   ##########| 
-;; |       ###                              | 
+;; |       ###         3                    | 
 ;; |       ###  ##########   ###############| 
 ;; |  ########  ##########   ###############| 
 ;; |  ########               #####          | 
@@ -1120,4 +1120,204 @@
                                        #(25 18
                                          21 16
                                          17 15)))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+(test-eq "run-bfs-flee 0" :up
+  (let ((map-chunks +MAP_EMPTY_CHUNKS+))
+    (run-bfs-flee +MAP_WALL_DATA+ map-chunks nil
+                  4 3
+                  #(0 3))))
+
+(test-eq "run-bfs-flee 1" :up
+  (let ((map-chunks +MAP_EMPTY_CHUNKS+))
+    (run-bfs-flee +MAP_WALL_DATA+ map-chunks nil
+                  4 3
+                  #(11 4
+                    7 8))))
+
+(test-eq "run-bfs-flee 2" nil
+  (let ((map-chunks +MAP_EMPTY_CHUNKS+))
+    (run-bfs-flee +MAP_WALL_DATA+ map-chunks nil
+                  4 3
+                  #(6 0
+                    3 6))))
+
+(test-eq "run-bfs-flee 3" :down
+  (let ((map-chunks +MAP_EMPTY_CHUNKS+))
+    (run-bfs-flee +MAP_WALL_DATA+ map-chunks nil
+                  4 3
+                  #(2 0
+                    10 1
+                    9 5))))
+
+(test-eq "run-bfs-flee 4" :up
+  (let ((map-chunks +MAP_EMPTY_CHUNKS+))
+    (run-bfs-flee +MAP_WALL_DATA+ map-chunks :left
+                  4 3
+                  #(0 3))))
+
+(test-eq "run-bfs-flee 5" nil
+  (let ((map-chunks +MAP_EMPTY_CHUNKS+))
+    (run-bfs-flee +MAP_WALL_DATA+ map-chunks :right
+                  4 3
+                  #(0 3))))
+
+(test-eq "run-bfs-flee 6" :left
+  (let ((map-chunks +MAP_EMPTY_CHUNKS+))
+    (run-bfs-flee +MAP_WALL_DATA+ map-chunks :down
+                  4 3
+                  #(11 4
+                    7 8))))
+
+(test-eq "run-bfs-flee 7" :up
+  (let ((map-chunks +MAP_EMPTY_CHUNKS+))
+    (run-bfs-flee +MAP_WALL_DATA+ map-chunks :right
+                  4 3
+                  #(11 4
+                    7 8))))
+
+(test-eq "run-bfs-flee 8" nil
+  (let ((map-chunks +MAP_EMPTY_CHUNKS+))
+    (run-bfs-flee +MAP_WALL_DATA+ map-chunks :up
+                  4 3
+                  #(11 4
+                    7 8))))
+
+(test-eq "run-bfs-flee 9" :left
+  (let ((map-chunks +MAP_EMPTY_CHUNKS+))
+    (run-bfs-flee +MAP_WALL_DATA+ map-chunks :up
+                  4 3
+                  #(6 0
+                    3 6))))
+
+(test-eq "run-bfs-flee 10" :right
+  (let ((map-chunks +MAP_EMPTY_CHUNKS+))
+    (run-bfs-flee +MAP_WALL_DATA+ map-chunks :down
+                  4 3
+                  #(6 0
+                    3 6))))
+
+(test-eq "run-bfs-flee 11" :down
+  (let ((map-chunks +MAP_EMPTY_CHUNKS+))
+    (run-bfs-flee +MAP_WALL_DATA+ map-chunks :right
+                  4 3
+                  #(6 0
+                    3 6))))
+
+(test-eq "run-bfs-flee 12" :up
+  (let ((map-chunks +MAP_EMPTY_CHUNKS+))
+    (run-bfs-flee +MAP_WALL_DATA+ map-chunks :left
+                  4 3
+                  #(6 0
+                    3 6))))
+
+(test-eq "run-bfs-flee 13" nil
+  (let ((map-chunks +MAP_EMPTY_CHUNKS+))
+    (run-bfs-flee +MAP_WALL_DATA+ map-chunks :right
+                                  4 3
+                                  #(2 0
+                                    10 1
+                                    9 5))))
+
+(test-eq "run-bfs-flee 14" :down
+  (let ((map-chunks +MAP_EMPTY_CHUNKS+))
+    (run-bfs-flee +MAP_WALL_DATA+ map-chunks :left
+                  4 3
+                  #(2 0
+                    10 1
+                    9 5))))
+
+(test-eq "run-bfs-flee 15" :right
+  (let ((map-chunks +MAP_EMPTY_CHUNKS+))
+    (run-bfs-flee +MAP_WALL_DATA+ map-chunks :up
+                  4 3
+                  #(2 0
+                    10 1
+                    9 5))))
+
+(test-eq "run-bfs-flee 16" :left
+  (let ((map-chunks +MAP_EMPTY_CHUNKS+))
+    (run-bfs-flee +MAP_WALL_DATA+ map-chunks :down
+                  4 3
+                  #(2 0
+                    10 1
+                    9 5))))
+
+(test-eq "run-bfs-flee 17" nil
+  (let ((map-chunks +MAP_EMPTY_CHUNKS+))
+    (run-bfs-flee +MAP_WALL_DATA+ map-chunks nil
+                  21 14
+                  #(19 11
+                    25 12))))
+
+(test-eq "run-bfs-flee 18" nil
+  (let ((map-chunks (create-test-map-chunks '((19 . 13)))))
+    (run-bfs-flee +MAP_WALL_DATA+ map-chunks nil
+                  21 14
+                  #(19 11
+                    25 12))))
+
+(test-eq "run-bfs-flee 19" :left
+  (let ((map-chunks (create-test-map-chunks '((19 . 13)
+                                              (18 . 13)))))
+    (run-bfs-flee +MAP_WALL_DATA+ map-chunks nil
+                  21 14
+                  #(19 11
+                    25 12))))
+
+(test-eq "run-bfs-flee 20" nil
+  (let ((map-chunks (create-test-map-chunks '((19 . 13)
+                                              (18 . 13)
+                                              (23 . 13)
+                                              (22 . 13)))))
+    (run-bfs-flee +MAP_WALL_DATA+ map-chunks nil
+                  21 14
+                  #(19 11
+                    25 12))))
+
+(test-eq "run-bfs-flee 21" :right
+  (let ((map-chunks +MAP_EMPTY_CHUNKS+))
+    (run-bfs-flee +MAP_WALL_DATA+ map-chunks nil
+                  21 14
+                  #(15 14
+                    24 16))))
+
+(test-eq "run-bfs-flee 22" :right
+  (let ((map-chunks (create-test-map-chunks '((16 . 14)))))
+    (run-bfs-flee +MAP_WALL_DATA+ map-chunks nil
+                  21 14
+                  #(15 14
+                    24 16))))
+
+(test-eq "run-bfs-flee 23" :right
+  (let ((map-chunks +MAP_EMPTY_CHUNKS+))
+    (run-bfs-flee +MAP_WALL_DATA+ map-chunks nil
+                  21 14
+                  #(19 17
+                    19 9))))
+
+(test-eq "run-bfs-flee 24" :left
+  (let ((map-chunks +MAP_EMPTY_CHUNKS+))
+    (run-bfs-flee +MAP_WALL_DATA+ map-chunks nil
+                  21 14
+                  #(26 12))))
+
+(test-eq "run-bfs-flee 25" nil
+  (let ((map-chunks +MAP_EMPTY_CHUNKS+))
+    (run-bfs-flee +MAP_WALL_DATA+ map-chunks :left
+                  21 14
+                  #(0 14))))
+
+(test-eq "run-bfs-flee 26" nil
+  (let ((map-chunks +MAP_EMPTY_CHUNKS+))
+    (run-bfs-flee +MAP_WALL_DATA+ map-chunks :left
+                  21 14
+                  #(1 14))))
+
+(test-eq "run-bfs-flee 27" :up
+  (let ((map-chunks +MAP_EMPTY_CHUNKS+))
+    (run-bfs-flee +MAP_WALL_DATA+ map-chunks :left
+                  22 14
+                  #(2 14))))
 ))

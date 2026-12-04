@@ -1,7 +1,6 @@
 # Sprint 2
  - Create default AIs that use a pathfind to enemies and heal/protect allies (while avoiding getting stuck)
-    - This is the default AI
-    - Information that an entity has:
+    1. Information that an entity has:
        - Each direction square's entity navigability status:
           - Has unnavigable entities
           - Has navigable entities
@@ -13,7 +12,7 @@
        - Its own health bucket (`0-33`, `33-67`, `67-100`, `100`):
        - 7x7 square around self
           - Only care about floor, wall, ally entities, damaged ally entities, enemy entities, damaged enemy entities
-    - How to generate context for an entity:
+    2. How to generate context for an entity:
        - For each direction square:
           - Iterate over all entities in this direction square (except source entity) to set:
              - Entity composition (are there no entities, only allies, only enemies, or at least 1 of both ?)
@@ -34,26 +33,25 @@
           - Set health bucket based on source entity's actual health
           - Set if there is any ally, or if there is any enemy, or if there is a damaged ally, or if there is a damaged enemy from 7x7 square centered on source entity (excluding source entity)
           - Set if there is an enemy directly adjacent, or if there is a damaged ally directly adjacent
-    - Deterministic AI rules:
+    3. Deterministic AI rules:
        - If an enemy is directly adjacent:
           - Attack that enemy
-       - Else if your health >= 33 and a damaged ally is directly adjacent:
+       - Else if your health >= 33 AND an ally with >=20 health less than you is directly adjacent:
           - Heal that ally
-       - Else if your health > 33 and >= 1 ally that is damaged within the surrounding 7x7 square:
-          - Move towards closest ally's position
-       - Else if your health > 33 and >= 1 enemies that is damaged is within the surrounding 7x7 square:
-          - Move towards closest enemy's position
-       - Else if your health <= 33 and there is >= 1 enemies within the surrounding 7x7 square:
-          - Move away from closest enemy's position
-       - Else if your health <= 33 and there is >= 1 ally within the surrounding 7x7 square:
-          - Move towards closest ally's position
-       - Else if your health > 67 and any direction has an enemy and has a navigable entity:
-          - Move towards that enemy
-       - Else if any direction has an ally and has a navigable entity:
+       - Else if your health >= 33 AND an ally with >=20 health less than you is within the surrounding 7x7 square:
           - Move towards that ally
+       - Else if your health >= 33 AND an enemy is within the surrounding 7x7 square:
+          - Move towards that enemy
+       - Else if your health < 33 AND an ally with >=20 more than you is within the surrounding 7x7 square:
+          - Move towards that ally
+       - Else if your health < 33 AND there are enemies within the surrounding 7x7 square:
+          - Move **away** from those enemies
+       - Else if your health >= 33 AND any direction has enemies:
+          - Move towards those enemies
+       - Else if your health < 33 AND any direction has allies:
+          - Move towards those allies
        - Else:
           - Move in a random direction
-
 # Sprint 3
  - Create ego-centric neighborhood dump centered on any given entity
     - Should contain enough information to allow a movement, healing, or attack decision in the 4 directions to be made

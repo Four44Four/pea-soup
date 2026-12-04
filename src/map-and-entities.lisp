@@ -354,23 +354,159 @@
     ret-data)
 )
 
-;; returns a list of `(list <entity-id> <x> <y>)`
-;; in a 7x7 square centered on `entity-x-in` `entity-y-in`
-(defun get-near-entities (map-chunks-in entity-x-in entity-y-in)
-  (let (;(map-entity-data (game-state-map-entity-data game-state-in))
-        (start-x (max 0 (- entity-x-in 3)))
-        (start-y (max 0 (- entity-y-in 3)))
-        (end-x-exc (min +MAP_WIDTH+ (+ entity-x-in 4)))
-        (end-y-exc (min +MAP_HEIGHT+ (+ entity-y-in 4)))
-        (ret-data '()))
-    (loop for cur-y from start-y below end-y-exc do
-      (loop for cur-x from start-x below end-x-exc do
-        (let ((cur-entity-id (chunk-get map-chunks-in cur-x cur-y);(aref map-entity-data cur-y cur-x)
-                ))
-          (unless (or (zerop cur-entity-id)
-                      (and (= cur-x entity-x-in)
-                           (= cur-y entity-y-in)))
-            (push (list cur-entity-id cur-x cur-y)
-                  ret-data)))))
-    ret-data)
+;; ;; returns a list of `(list <entity-id> <x> <y>)`
+;; ;; in a 7x7 square centered on `entity-x-in` `entity-y-in`
+;; (defun get-near-entities (map-chunks-in entity-x-in entity-y-in)
+;;   (let (;(map-entity-data (game-state-map-entity-data game-state-in))
+;;         (start-x (max 0 (- entity-x-in 3)))
+;;         (start-y (max 0 (- entity-y-in 3)))
+;;         (end-x-exc (min +MAP_WIDTH+ (+ entity-x-in 4)))
+;;         (end-y-exc (min +MAP_HEIGHT+ (+ entity-y-in 4)))
+;;         (ret-data '()))
+;;     (loop for cur-y from start-y below end-y-exc do
+;;       (loop for cur-x from start-x below end-x-exc do
+;;         (let ((cur-entity-id (chunk-get map-chunks-in cur-x cur-y);(aref map-entity-data cur-y cur-x)
+;;                 ))
+;;           (unless (or (zerop cur-entity-id)
+;;                       (and (= cur-x entity-x-in)
+;;                            (= cur-y entity-y-in)))
+;;             (push (list cur-entity-id cur-x cur-y)
+;;                   ret-data)))))
+;;     ret-data)
+;; )
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+;; should always be odd and <= `+LOOK_RANGE+`
+(defparameter +NEAR_LOOK_RANGE+ 7)
+(defparameter +NEAR_LOOK_HALF_FLOOR+ (floor +NEAR_LOOK_RANGE+ 2))
+(defparameter +NEAR_LOOK_HALF_CEIL+ (ceiling +NEAR_LOOK_RANGE+ 2))
+;; should always be odd and <= `+LOOK_RANGE+`
+(defparameter +FAR_LOOK_RANGE+ 21)
+(defparameter +FAR_LOOK_HALF_RANGE+ (truncate +FAR_LOOK_RANGE+ 2))
+(defparameter +ALLY_HEAL_MIN_DIFF+ 20)
+
+(defstruct pos-entity-id
+  (id 0 :type entity-id)
+  (x 0 :type fixnum)
+  (y 0 :type fixnum))
+
+;; returns `(values <need-heal-allies-pos-entity-id[]> <can-heal-allies-pos-entity-id[]> <enemies-pos-entity-id[]>)`
+(defun --get-entities-in-bounds (entities-in map-chunks-in entity-in start-x start-y end-x-exc end-y-exc)
+  ;; count how many of each entity there is
+  (let ((need-heal-allies-count 0)
+        (can-heal-allies-count 0)
+        (enemies-count 0)
+        (health-in (entity-health entity-in))
+        (team-id-in (entity-team-id entity-in))
+        (entity-id-in (entity-id entity-in)))
+    (rect-do-entities (cur-entity (entities-in map-chunks-in
+                                   start-x start-y end-x-exc end-y-exc))
+      (unless (= (entity-id cur-entity)
+                 entity-id-in)
+        (let ((ally-p (= team-id-in (entity-team-id cur-entity))))
+          (cond
+            ;; allies that need healing
+            ((and ally-p
+                  (>= (- health-in (entity-health cur-entity))
+                      +ALLY_HEAL_MIN_DIFF+))
+              (incf need-heal-allies-count))
+            ;; allies that can heal
+            ((and ally-p
+                  (>= (- (entity-health cur-entity) health-in)
+                      +ALLY_HEAL_MIN_DIFF+))
+              (incf can-heal-allies-count))
+            ;; assumed to be an enemy
+            (t
+              (incf enemies-count))))))
+    ;; create + populate the arrays
+    (let ((ret-need-heal-allies (make-array need-heal-allies-count :element-type '(or null pos-entity-id) :initial-element nil))
+          (ret-can-heal-allies (make-array can-heal-allies-count :element-type '(or null pos-entity-id) :initial-element nil))
+          (ret-enemies (make-array enemies-count :element-type '(or null pos-entity-id) :initial-element nil))
+          (need-heal-allies-i 0)
+          (can-heal-allies-i 0)
+          (enemies-i 0))
+      (rect-do-entities (cur-entity (entities-in map-chunks-in
+                                     start-x start-y end-x-exc end-y-exc))
+        (unless (= (entity-id cur-entity)
+                   entity-id-in)
+          (let ((ally-p (= team-id-in (entity-team-id cur-entity)))
+                (cur-pos-entity-id (make-pos-entity-id :id (entity-id cur-entity)
+                                                       :x (entity-map-x cur-entity)
+                                                       :y (entity-map-y cur-entity))))
+            (cond
+              ;; allies that need healing
+              ((and ally-p
+                    (>= (- health-in (entity-health cur-entity))
+                        +ALLY_HEAL_MIN_DIFF+))
+                (setf (aref ret-need-heal-allies need-heal-allies-i)
+                      cur-pos-entity-id)
+                (incf need-heal-allies-i))
+              ;; allies that can heal
+              ((and ally-p
+                    (>= (- (entity-health cur-entity) health-in)
+                        +ALLY_HEAL_MIN_DIFF+))
+                (setf (aref ret-can-heal-allies can-heal-allies-i)
+                      cur-pos-entity-id)
+                (incf can-heal-allies-i))
+              ;; assumed to be an enemy
+              (t
+                (setf (aref ret-enemies enemies-i)
+                      cur-pos-entity-id)
+                (incf enemies-i))))))
+
+      (values ret-need-heal-allies
+              ret-can-heal-allies
+              ret-enemies)))
+)
+
+(declaim (inline get-near-entities get-direction-entities))
+
+;; returns `(values <need-heal-allies-pos-entity-id[]> <can-heal-allies-pos-entity-id[]> <enemies-pos-entity-id[]>)`
+;; in a `+NEAR_LOOK_RANGE+` square centered on `entity-in`
+(defun get-near-entities (entities-in map-chunks-in entity-in)
+  (let ((entity-x (entity-map-x entity-in))
+        (entity-y (entity-map-y entity-in)))
+    (--get-entities-in-bounds entities-in map-chunks-in
+                              entity-in
+                              (max 0 (- entity-x +NEAR_LOOK_HALF_FLOOR+))
+                              (max 0 (- entity-y +NEAR_LOOK_HALF_FLOOR+))
+                              (min +MAP_WIDTH+ (+ entity-x +NEAR_LOOK_HALF_CEIL+))
+                              (min +MAP_HEIGHT+ (+ entity-y +NEAR_LOOK_HALF_CEIL+))))
+)
+
+;; returns `(values <need-heal-allies-pos-entity-id[]> <can-heal-allies-pos-entity-id[]> <enemies-pos-entity-id[]>)`
+;; in a `+FAR_LOOK_RANGE+` square in `direction-in` centered on `entity-in`
+(defun get-direction-entities (entities-in map-chunks-in entity-in direction-in)
+  (declare (type direction direction-in))
+
+  (let* ((entity-x (entity-map-x entity-in))
+         (entity-y (entity-map-y entity-in))
+         (rect-start-x (ecase direction-in
+                         ((:up :down) (- entity-x +FAR_LOOK_HALF_RANGE+))
+                         (:left (- entity-x (1- +FAR_LOOK_RANGE+)))
+                         (:right entity-x)))
+         (rect-start-y (ecase direction-in
+                         (:up (- entity-y (1- +FAR_LOOK_RANGE+)))
+                         (:down entity-y)
+                         ((:left :right) (- entity-y +FAR_LOOK_HALF_RANGE+)))))
+    (--get-entities-in-bounds entities-in map-chunks-in
+                              entity-in
+                              (max 0 rect-start-x)
+                              (max 0 rect-start-y)
+                              (min +MAP_WIDTH+ (+ rect-start-x +FAR_LOOK_RANGE+))
+                              (min +MAP_HEIGHT+ (+ rect-start-y +FAR_LOOK_RANGE+))))
+)
+
+;; returns a new array with an even length of coordinates in alternating `<x>` and `<y>` of all entities in `pos-entity-id-arr-in`
+(defun pos-entity-id-arr-to-poses-arr (pos-entity-id-arr-in)
+  (let* ((ret-arr-length (* 2 (length pos-entity-id-arr-in)))
+         (ret-arr (make-array ret-arr-length :element-type 'fixnum)))
+    (loop for i from 0 below ret-arr-length by 2
+          for j upfrom 0
+          do
+      (let ((cur-pos-entity-id (aref pos-entity-id-arr-in j)))
+        (setf (aref ret-arr i)      (pos-entity-id-x cur-pos-entity-id)
+              (aref ret-arr (1+ i)) (pos-entity-id-y cur-pos-entity-id))))
+    ret-arr)
 )

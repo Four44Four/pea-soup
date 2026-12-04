@@ -10,8 +10,15 @@
 ;;   forward-direction -> which direction for the forward node here (0 -> up, 1 -> down, 2 -> west, 3 -> east)
 (defparameter *pathfind-visited-state-arr* (make-array +LOOK_AREA+  :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *cur-pathfind-id* 0)
-(defparameter +PATHFIND_ID_MAX_VAL+ #x1FFFFFFF)
-(defparameter +PATHFIND_ID_MASK+ #xFFFFFFF8)
+(defparameter +PATHFIND_PAYLOAD_BITS+ 10)
+(defparameter +PATHFIND_ID_MASK+ (logand #xFFFFFFFF (lognot (1- (ash 1 +PATHFIND_PAYLOAD_BITS+)))))
+(defparameter +PATHFIND_ID_MAX_VAL+ (ash #xFFFFFFFF (- +PATHFIND_PAYLOAD_BITS+)))
+(defparameter +PATHFIND_DIR_MASK+ #x00000003) ;; bits 0..1: initial direction (0-3)
+(defparameter +PATHFIND_SIDE_BIT+ #x00000004) ;; bit 2: 0 = forward wave, 1 = backward wave
+(defparameter +FLEE_DIST_MASK+ (1- (ash 1 +PATHFIND_PAYLOAD_BITS+)))
+;; below is the layout for a pathfind *towards* only BFS buffer (no fleeing)
+;; (defparameter +PATHFIND_ID_MAX_VAL+ #x1FFFFFFF)
+;; (defparameter +PATHFIND_ID_MASK+ #xFFFFFFF8)
 
 (defparameter *pathfind-forward-queue* (make-array +LOOK_AREA+ :element-type 'fixnum))
 (defparameter *pathfind-backward-queue* (make-array +LOOK_AREA+ :element-type 'fixnum))
@@ -190,8 +197,8 @@
                          ((:left :right nil) (- src-y +LOOK_HALF_RANGE+))))
          (map-height (array-dimension map-wall-data 0))
          (map-width (array-dimension map-wall-data 1))
-         (src-x (max 0 (- src-x rect-start-x)))
-         (src-y (max 0 (- src-y rect-start-y)))
+         (local-src-x (max 0 (- src-x rect-start-x)))
+         (local-src-y (max 0 (- src-y rect-start-y)))
          (min-local-x (max 0 (- rect-start-x)))
          (max-local-x (min +LOOK_RANGE+ (- map-width rect-start-x)))
          (min-local-y (max 0 (- rect-start-y)))
@@ -200,28 +207,28 @@
     ;;   (no searchable area)
     (when (or (>= min-local-x max-local-x)
               (>= min-local-y max-local-y)
-              (< src-x min-local-x)
-              (>= src-x max-local-x)
-              (< src-y min-local-y)
-              (>= src-y max-local-y))
+              (< local-src-x min-local-x)
+              (>= local-src-x max-local-x)
+              (< local-src-y min-local-y)
+              (>= local-src-y max-local-y))
       (return-from run-bfs-pathfind
                    (values nil nil)))
 
     (incf *cur-pathfind-id*)
 
-    ;; wrap around when all 29 bits for pathfind-id are set
-    (when (= +PATHFIND_ID_MAX_VAL+ *cur-pathfind-id*)
+    ;; wrap around when all 22 bits for pathfind-id are set
+    (when (>= *cur-pathfind-id* +PATHFIND_ID_MAX_VAL+)
       (fill *pathfind-visited-state-arr* 0)
       (setq *cur-pathfind-id* 1))
 
-    (let* ((pathfind-prefix (ash *cur-pathfind-id* 3))
+    (let* ((pathfind-prefix (ash *cur-pathfind-id* +PATHFIND_PAYLOAD_BITS+))
            (f-tag pathfind-prefix)
-           (b-tag (logior pathfind-prefix 4))
+           (b-tag (logior pathfind-prefix +PATHFIND_SIDE_BIT+))
            (f-head 0)
            (b-head 0)
            (f-tail 0)
            (b-tail 0)
-           (src-visited-state-index (+ (* src-y +LOOK_RANGE+) src-x)))
+           (src-visited-state-index (+ (* local-src-y +LOOK_RANGE+) local-src-x)))
       ;; seed forward (from src-*)
       (setf (aref *pathfind-visited-state-arr* src-visited-state-index) f-tag
             (aref *pathfind-forward-queue* f-tail) src-visited-state-index)
@@ -252,7 +259,7 @@
                           ,@(when forward-p
                               `((cur-visited-state (aref *pathfind-visited-state-arr* cur-visited-state-index))
                                 (src-p (= cur-visited-state-index src-visited-state-index))
-                                (inherited-direction (logand cur-visited-state 3))))
+                                (inherited-direction (logand cur-visited-state +PATHFIND_DIR_MASK+))))
                           (cur-x (mod cur-visited-state-index +LOOK_RANGE+))
                           (cur-y (truncate cur-visited-state-index +LOOK_RANGE+)))
                      (incf ,head-in)
@@ -290,8 +297,8 @@
                                      next-visited-state-index)
                              (incf ,tail-in))
                            ;; 
-                           ((/= (logand next-visited-state 4)
-                                ,(if forward-p 0 4))
+                           ((/= (logand next-visited-state +PATHFIND_SIDE_BIT+)
+                                ,(if forward-p 0 '+PATHFIND_SIDE_BIT+))
                              (let ((first-direction ,(if forward-p
                                                        `(if src-p cur-direction inherited-direction)
                                                        `(if (= next-visited-state-index src-visited-state-index)
@@ -300,7 +307,7 @@
                                                             (1 0)
                                                             (2 3)
                                                             (3 2))
-                                                          (logand next-visited-state 3)))))
+                                                          (logand next-visited-state +PATHFIND_DIR_MASK+)))))
                                (return-from run-bfs-pathfind
                                             (values t
                                                     (ecase first-direction
@@ -316,4 +323,137 @@
                (expand-step *pathfind-backward-queue* b-head b-tail nil)))))
 
     (values nil nil))
+)
+
+;; runs BFS pathfinding for a single direction of square `+LOOK_RANGE+` to any direction that DECREASES distance to all `threat-poses-arr`
+;; `map-wall-data` is a rectangular 2d array of bits (0 => floor, 1 => wall)
+;; `map-chunks` is a rectangular 2d array of `map-chunk`s
+;; `threat-poses-arr` is an array of target coordinates `#(<x1> <y1> <x2> <y2> <...>)`
+;;   must be even number of elements
+;; returns `<:up-:down-:left-:right-nil>`
+;;   will return `nil` if either moving anywhere may increase distance to any `threat-poses-arr` OR if all `threat-poses-arr` are incessible/outside of the search area
+(defun run-bfs-flee (map-wall-data
+                     map-chunks
+                     direction-in
+                     src-x src-y
+                     threat-poses-arr)
+  (declare (type (or null direction) direction-in))
+
+  ;; check if invalid `threat-poses-arr` format
+  (when (or (zerop (length threat-poses-arr))
+            (oddp (length threat-poses-arr)))
+    (error "`threat-poses-arr` must have an even number of elements"))
+  
+  (let* ((rect-start-x (ecase direction-in
+                         ((:up :down nil) (- src-x +LOOK_HALF_RANGE+))
+                         (:left (- src-x (1- +LOOK_RANGE+)))
+                         (:right src-x)))
+         (rect-start-y (ecase direction-in
+                         (:up (- src-y (1- +LOOK_RANGE+)))
+                         (:down src-y)
+                         ((:left :right nil) (- src-y +LOOK_HALF_RANGE+))))
+         (map-height (array-dimension map-wall-data 0))
+         (map-width (array-dimension map-wall-data 1))
+         (local-src-x (- src-x rect-start-x))
+         (local-src-y (- src-y rect-start-y))
+         (min-local-x (max 0 (- rect-start-x)))
+         (max-local-x (min +LOOK_RANGE+ (- map-width rect-start-x)))
+         (min-local-y (max 0 (- rect-start-y)))
+         (max-local-y (min +LOOK_RANGE+ (- map-height rect-start-y))))
+
+    (when (or (>= min-local-x max-local-x)
+              (>= min-local-y max-local-y)
+              (< local-src-x min-local-x)
+              (>= local-src-x max-local-x)
+              (< local-src-y min-local-y)
+              (>= local-src-y max-local-y))
+      (return-from run-bfs-flee nil))
+
+    (incf *cur-pathfind-id*)
+
+    ;; wrap around when all 22 bits for pathfind-id are set
+    (when (>= *cur-pathfind-id* +PATHFIND_ID_MAX_VAL+)
+      (fill *pathfind-visited-state-arr* 0)
+      (setq *cur-pathfind-id* 1))
+
+    (let* ((pathfind-prefix (ash *cur-pathfind-id* +PATHFIND_PAYLOAD_BITS+))
+           (tile-queue *pathfind-forward-queue*)
+           (dist-queue *pathfind-backward-queue*)
+           (head 0)
+           (tail 0))
+      ;; seed all threats at distance 0
+      (loop for i from 0 below (1- (length threat-poses-arr)) by 2
+            for tx = (- (aref threat-poses-arr i) rect-start-x)
+            for ty = (- (aref threat-poses-arr (1+ i)) rect-start-y)
+            do
+        (when (and (<= min-local-x tx) (< tx max-local-x)
+                   (<= min-local-y ty) (< ty max-local-y))
+          (let ((idx (+ (* ty +LOOK_RANGE+) tx)))
+            (when (/= (logand (aref *pathfind-visited-state-arr* idx) +PATHFIND_ID_MASK+)
+                      pathfind-prefix)
+              (setf (aref *pathfind-visited-state-arr* idx) pathfind-prefix
+                    (aref tile-queue tail) idx
+                    (aref dist-queue tail) 0)
+              (incf tail)))))
+
+      (when (zerop tail)
+        (return-from run-bfs-flee nil))
+
+      ;; flood-fill outward from threats to compute distance map
+      (loop while (< head tail) do
+        (let* ((cur-idx (aref tile-queue head))
+               (cur-dist (aref dist-queue head))
+               (next-dist (1+ cur-dist))
+               (cur-x (mod cur-idx +LOOK_RANGE+))
+               (cur-y (truncate cur-idx +LOOK_RANGE+)))
+          (incf head)
+          (loop for dir from 0 to 3
+                for nx = (+ cur-x (ecase dir (0 0) (1 0) (2 -1) (3 1)))
+                for ny = (+ cur-y (ecase dir (0 -1) (1 1) (2 0) (3 0)))
+                when (and (<= min-local-x nx) (< nx max-local-x)
+                          (<= min-local-y ny) (< ny max-local-y)
+                          (let ((gx (+ rect-start-x nx))
+                                (gy (+ rect-start-y ny)))
+                            (and (zerop (sbit map-wall-data gy gx))
+                                 (zerop (chunk-get map-chunks gx gy)))))
+                do
+            (let ((n-idx (+ (* ny +LOOK_RANGE+) nx)))
+              (when (/= (logand (aref *pathfind-visited-state-arr* n-idx) +PATHFIND_ID_MASK+)
+                        pathfind-prefix)
+                (setf (aref *pathfind-visited-state-arr* n-idx) (logior pathfind-prefix next-dist)
+                      (aref tile-queue tail) n-idx
+                      (aref dist-queue tail) next-dist)
+                (incf tail))))))
+
+      ;; evaluate current tile + 4 neighbor tiles
+      ;; pick the direction with the highest threat distance
+      (let* ((src-idx (+ (* local-src-y +LOOK_RANGE+) local-src-x))
+             (src-entry (aref *pathfind-visited-state-arr* src-idx))
+             (best-dist (if (= (logand src-entry +PATHFIND_ID_MASK+) pathfind-prefix)
+                            (logand src-entry +FLEE_DIST_MASK+)
+                            +FLEE_DIST_MASK+))
+             (best-dir nil))
+        (loop for dir from 0 to 3
+              for nx = (+ local-src-x (ecase dir (0 0) (1 0) (2 -1) (3 1)))
+              for ny = (+ local-src-y (ecase dir (0 -1) (1 1) (2 0) (3 0)))
+              when (and (<= min-local-x nx) (< nx max-local-x)
+                        (<= min-local-y ny) (< ny max-local-y)
+                        (let ((gx (+ rect-start-x nx))
+                              (gy (+ rect-start-y ny)))
+                          (and (zerop (sbit map-wall-data gy gx))
+                               (zerop (chunk-get map-chunks gx gy)))))
+              do
+          (let* ((n-idx (+ (* ny +LOOK_RANGE+) nx))
+                 (n-entry (aref *pathfind-visited-state-arr* n-idx))
+                 (n-dist (if (= (logand n-entry +PATHFIND_ID_MASK+) pathfind-prefix)
+                             (logand n-entry +FLEE_DIST_MASK+)
+                             +FLEE_DIST_MASK+)))
+            (when (> n-dist best-dist)
+              (setq best-dist n-dist
+                    best-dir (ecase dir
+                               (0 :up)
+                               (1 :down)
+                               (2 :left)
+                               (3 :right))))))
+        best-dir)))
 )

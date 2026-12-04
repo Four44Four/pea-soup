@@ -914,19 +914,74 @@
   ;; stupid move algo
   (let* ((player-entity (game-state-player-entity game-state-in))
          (player-id (and player-entity (entity-id player-entity)))
-         (map-chunks-in (game-state-map-chunks game-state-in)))
-    (do-hash-table (cur-entity-id cur-entity (game-state-entities game-state-in))
+         (map-chunks-in (game-state-map-chunks game-state-in))
+         (entities-in (game-state-entities game-state-in)))
+    (do-hash-table (cur-entity-id cur-entity entities-in)
       (when (or (null player-id)
                 (/= player-id cur-entity-id))
-        (or ;; try acting on adjacent entities first
-            (let ((adjacent-data (get-adjacent-entities map-chunks-in (entity-map-x cur-entity) (entity-map-y cur-entity))))
-              (or (attack-adjacent-enemies game-state-in map-pad-in cur-entity adjacent-data)
-                  (heal-adjacent-allies game-state-in map-pad-in cur-entity adjacent-data)))
-            ;; try moving towards nearby entities
-            (move-to-near-entities game-state-in map-pad-in cur-entity
-                                   (get-near-entities map-chunks-in (entity-map-x cur-entity) (entity-map-y cur-entity)))
-            ;; fallback to moving in a random direction when no entities nearby
-            (move-randomly game-state-in map-pad-in cur-entity)))))
+        (let* ((cur-entity-health (entity-health cur-entity))
+               (cur-entity-health-good-p (>= cur-entity-health 33)))
+          (or ;; try acting on adjacent entities first
+              ;;   1. if health >= 33: attack any adjacent enemy
+              ;;   2. if health >= 33: heal any adjacent damaged ally
+              (let ((adjacent-data (get-adjacent-entities map-chunks-in (entity-map-x cur-entity) (entity-map-y cur-entity))))
+                (when cur-entity-health-good-p
+                  (or (attack-adjacent-enemies game-state-in map-pad-in cur-entity adjacent-data)
+                      (heal-adjacent-allies game-state-in map-pad-in cur-entity adjacent-data))))
+              ;; try moving towards nearby entities (try next one if any priority target is inaccessible)
+              (multiple-value-bind (need-heal-allies can-heal-allies enemies)
+                  (get-near-entities entities-in map-chunks-in cur-entity)
+                (if cur-entity-health-good-p
+                  ;;   1. if health >= 33 AND if any allies with >=`+ALLY_HEAL_MIN_DIFF+` health *less* than `cur-entity` is near:
+                  ;;        - Move towards those allies
+                  ;;   2. if health >= 33 AND any enemies are near:
+                  ;;        - Move towards those enemies
+                  (or (when (plusp (length need-heal-allies))
+                        (move-to-near-entities game-state-in map-pad-in cur-entity
+                                               (pos-entity-id-arr-to-poses-arr need-heal-allies)))
+                      (when (plusp (length enemies))
+                        (move-to-near-entities game-state-in map-pad-in cur-entity
+                                               (pos-entity-id-arr-to-poses-arr enemies))))
+                  ;;   1. if health < 33 AND if any allies with >=`+ALLY_HEAL_MIN_DIFF+` health *more* than `cur-entity` is near:
+                  ;;        - Move towards those allies
+                  ;;   2. if health < 33 AND there are enemies near:
+                  ;;        - Move *away* from those enemies
+                  (or (when (plusp (length can-heal-allies))
+                        (move-to-near-entities game-state-in map-pad-in cur-entity
+                                               (pos-entity-id-arr-to-poses-arr can-heal-allies)))
+                      (when (plusp (length enemies))
+                        (move-away-near-entities game-state-in map-pad-in cur-entity
+                                                 (pos-entity-id-arr-to-poses-arr enemies))))))
+
+              ;; try moving towards a general direction
+              ;;   1. if a direction has allies:
+              ;;        - Move towards those allies
+              ;;   2. if health >= 33 AND a direction has enemies:
+              ;;        - Move towards those enemies
+              (macrolet ((get-targets-in-direction (direction-in)
+                           `(multiple-value-bind (need-heal-allies can-heal-allies enemies)
+                                (get-direction-entities entities-in map-chunks-in cur-entity ,direction-in)
+                              (cond
+                                ((plusp (+ (length need-heal-allies) (length can-heal-allies)))
+                                  (concatenate 'vector need-heal-allies can-heal-allies))
+                                (cur-entity-health-good-p
+                                  enemies)
+                                (t
+                                  #())))))
+                (let* ((dir-idx (random 4))
+                       (targets-in-direction (loop for i from 0 below 4
+                                                   for cur-dir = (svref #(:up :down :left :right)
+                                                                        ;; power of 2 modulo hack (whatever `dir-idx` is, start incrementing from there and wrap around to 0 when 4 is reached)
+                                                                        (logand (+ i dir-idx) 3))
+                                                   for found-targets = (get-targets-in-direction cur-dir)
+                                                   when (plusp (length found-targets))
+                                                     return found-targets)))
+                  (when targets-in-direction
+                    (move-to-far-entities game-state-in map-pad-in cur-entity
+                                          (pos-entity-id-arr-to-poses-arr targets-in-direction)))))
+
+              ;;   3. fallback to moving in a random direction when no entities
+              (move-randomly game-state-in map-pad-in cur-entity))))))
 )
 
 ;; attacks an enemy entity from `adjacent-data-in` if one was present
@@ -945,76 +1000,147 @@
         (return (cdr cur-data)))))
 )
 
-;; heals an ally entity from `adjacent-data-in` if one was present
+;; heals an ally entity from `adjacent-data-in` if one was present and if one has >=20 less health than `entity-in`'s health
 ;; returns `nil` if no entity was found for this step
 ;;      or a direction that was found
 ;; `adjacent-data-in` is a list of `(cons <entity-id> <direction-from-entity-in)`
+(defparameter +NPC_HEAL_MIN_DIFF+ 20)
 (defun heal-adjacent-allies (game-state-in map-pad-in entity-in adjacent-data-in)
   (let ((entities-in (game-state-entities game-state-in))
-        (team-id-in (entity-team-id entity-in)))
+        (team-id-in (entity-team-id entity-in))
+        (entity-in-health (entity-health entity-in)))
     (dolist (cur-data adjacent-data-in)
-      ;; attack + break loop on the first damaged allied adjacent entity
-      (let ((cur-entity (gethash (car cur-data) entities-in)))
+      ;; attack + break loop on the first damaged allied adjacent entity with >=20 less health than `entity-in`
+      (let* ((cur-entity (gethash (car cur-data) entities-in))
+             (cur-entity-health (entity-health cur-entity)))
         (when (and (= team-id-in
                       (entity-team-id cur-entity))
-                   (< (entity-health cur-entity) +ENTITY_MAX_HEALTH+))
+                   (< cur-entity-health +ENTITY_MAX_HEALTH+)
+                   (>= (- entity-in-health cur-entity-health)
+                       +NPC_HEAL_MIN_DIFF+))
           (heal-entity game-state-in map-pad-in entity-in
                        (cdr cur-data))
           (return (cdr cur-data))))))
 )
 
-;; moves an entity towards an entity in `near-data-in`
-;; returns `nil` if no entity was found for this step
-;;      or `t` if successful
-;; `near-data-in` is a list of `(list <entity-id> <x> <y>)`
-(defun move-to-near-entities (game-state-in map-pad-in entity-in near-data-in)
-  (let* ((entities-in (game-state-entities game-state-in))
-         (team-id-in (entity-team-id entity-in))
-         ;; transforms `near-data-in` to `(list <entity> <x> <y>)`
-         ;; and filters out all allies at full health
-         (near-entities-filtered (loop for cur-data in near-data-in
-                                       for cur-entity = (gethash (car cur-data) entities-in)
-                                       when (and cur-entity
-                                                 (or (/= team-id-in (entity-team-id cur-entity))
-                                                     (< (entity-health cur-entity) +ENTITY_MAX_HEALTH+)))
-                                       collect cur-entity))
-         (x-in (entity-map-x entity-in))
-         (y-in (entity-map-y entity-in)))
-    (when (zerop (length near-entities-filtered))
-      (return-from move-to-near-entities nil))
+;; ;; moves an entity towards an entity in `near-data-in`
+;; ;; returns `nil` if no entity was found for this step
+;; ;;      or `t` if successful
+;; ;; `near-data-in` is a list of `(list <entity-id> <x> <y>)`
+;; (defun move-to-near-entities (game-state-in map-pad-in entity-in near-data-in)
+;;   (let* ((entities-in (game-state-entities game-state-in))
+;;          (team-id-in (entity-team-id entity-in))
+;;          ;; transforms `near-data-in` to `(list <entity> <x> <y>)`
+;;          ;; and filters out all allies at full health
+;;          (near-entities-filtered (loop for cur-data in near-data-in
+;;                                        for cur-entity = (gethash (car cur-data) entities-in)
+;;                                        when (and cur-entity
+;;                                                  (or (/= team-id-in (entity-team-id cur-entity))
+;;                                                      (< (entity-health cur-entity) +ENTITY_MAX_HEALTH+)))
+;;                                        collect cur-entity))
+;;          (x-in (entity-map-x entity-in))
+;;          (y-in (entity-map-y entity-in)))
+;;     (when (zerop (length near-entities-filtered))
+;;       (return-from move-to-near-entities nil))
 
-    (multiple-value-bind (pathfind-reachable-p pathfind-next-direction)
-        (let ((map-wall-data (game-state-map-wall-data game-state-in))
-              ;(map-entity-data (game-state-map-entity-data game-state-in))
-              (map-chunks-in (game-state-map-chunks game-state-in))
-              (near-poses (make-array (* 2 (length near-entities-filtered))
-                                      :element-type 'fixnum))
-              (+LOOK_RANGE+ 7)
-              (+LOOK_HALF_RANGE+ (truncate +LOOK_RANGE+ 2)))
-          ;; populate `near-poses` from `near-entities-filtered`
-          (loop for cur-entity in near-entities-filtered
-                for i from 0 by 2 do
-            (setf (aref near-poses i)      (entity-map-x cur-entity)
-                  (aref near-poses (1+ i)) (entity-map-y cur-entity)))
-          ;; pathfind to the nearest entity
-          (run-bfs-pathfind map-wall-data map-chunks-in
-                            nil
-                            x-in y-in
-                            near-poses))
-      ;; return based on the output of the pathfind
-      (when pathfind-reachable-p
-        (ecase pathfind-next-direction
-          (:up    (move-entity game-state-in map-pad-in entity-in
-                               x-in (1- y-in)))
-          (:down  (move-entity game-state-in map-pad-in entity-in
-                               x-in (1+ y-in)))
-          (:left  (move-entity game-state-in map-pad-in entity-in
-                               (1- x-in) y-in))
-          (:right (move-entity game-state-in map-pad-in entity-in
-                               (1+ x-in) y-in)))
-        (return-from move-to-near-entities t)))
-    ;; return `nil` otherwise
-    nil)
+;;     (multiple-value-bind (pathfind-reachable-p pathfind-next-direction)
+;;         (let ((map-wall-data (game-state-map-wall-data game-state-in))
+;;               ;(map-entity-data (game-state-map-entity-data game-state-in))
+;;               (map-chunks-in (game-state-map-chunks game-state-in))
+;;               (near-poses (make-array (* 2 (length near-entities-filtered))
+;;                                       :element-type 'fixnum))
+;;               (+LOOK_RANGE+ 7)
+;;               (+LOOK_HALF_RANGE+ (truncate +LOOK_RANGE+ 2)))
+;;           ;; populate `near-poses` from `near-entities-filtered`
+;;           (loop for cur-entity in near-entities-filtered
+;;                 for i from 0 by 2 do
+;;             (setf (aref near-poses i)      (entity-map-x cur-entity)
+;;                   (aref near-poses (1+ i)) (entity-map-y cur-entity)))
+;;           ;; pathfind to the nearest entity
+;;           (run-bfs-pathfind map-wall-data map-chunks-in
+;;                             nil
+;;                             x-in y-in
+;;                             near-poses))
+;;       ;; return based on the output of the pathfind
+;;       (when pathfind-reachable-p
+;;         (ecase pathfind-next-direction
+;;           (:up    (move-entity game-state-in map-pad-in entity-in
+;;                                x-in (1- y-in)))
+;;           (:down  (move-entity game-state-in map-pad-in entity-in
+;;                                x-in (1+ y-in)))
+;;           (:left  (move-entity game-state-in map-pad-in entity-in
+;;                                (1- x-in) y-in))
+;;           (:right (move-entity game-state-in map-pad-in entity-in
+;;                                (1+ x-in) y-in)))
+;;         (return-from move-to-near-entities t)))
+;;     ;; return `nil` otherwise
+;;     nil)
+;; )
+
+(defun --move-in-direction (game-state-in map-pad-in entity-in direction-in)
+  (declare (type direction direction-in))
+  (let ((entity-x (entity-map-x entity-in))
+        (entity-y (entity-map-y entity-in)))
+    (ecase direction-in
+      (:up    (move-entity game-state-in map-pad-in entity-in
+                           entity-x (1- entity-y)))
+      (:down  (move-entity game-state-in map-pad-in entity-in
+                           entity-x (1+ entity-y)))
+      (:left  (move-entity game-state-in map-pad-in entity-in
+                           (1- entity-x) entity-y))
+      (:right (move-entity game-state-in map-pad-in entity-in
+                           (1+ entity-x) entity-y))))
+)
+
+;; returns if anything in `target-poses-arr-in` is navigable
+;; `target-poses-arr-in` should be an array of even length of alternating `<x>` and `<y>` positions within a square of `+NEAR_LOOK_RANGE+` to move towards
+(defun move-to-near-entities (game-state-in map-pad-in entity-in target-poses-arr-in)
+  (multiple-value-bind (pathfind-reachable-p pathfind-next-direction)
+      (let ((+LOOK_RANGE+ +NEAR_LOOK_RANGE+)
+            (+LOOK_HALF_RANGE+ (truncate +LOOK_RANGE+ 2)))
+        (run-bfs-pathfind (game-state-map-wall-data game-state-in)
+                          (game-state-map-chunks game-state-in)
+                          nil
+                          (entity-map-x entity-in)
+                          (entity-map-y entity-in)
+                          target-poses-arr-in))
+    (when (and pathfind-reachable-p pathfind-next-direction)
+      (--move-in-direction game-state-in map-pad-in entity-in pathfind-next-direction))
+    pathfind-reachable-p)
+)
+
+;; returns if anything in `threat-poses-arr-in` is navigable
+;; `threat-poses-arr-in` should be an array of even length of alternating `<x>` and `<y>` positions within a square of `+NEAR_LOOK_RANGE+` to move towards
+(defun move-away-near-entities (game-state-in map-pad-in entity-in threat-poses-arr-in)
+  (multiple-value-bind (pathfind-reachable-p pathfind-next-direction)
+      (let ((+LOOK_RANGE+ +NEAR_LOOK_RANGE+)
+            (+LOOK_HALF_RANGE+ (truncate +LOOK_RANGE+ 2)))
+        (run-bfs-flee (game-state-map-wall-data game-state-in)
+                      (game-state-map-chunks game-state-in)
+                      nil
+                      (entity-map-x entity-in)
+                      (entity-map-y entity-in)
+                      threat-poses-arr-in))
+    (when (and pathfind-reachable-p pathfind-next-direction)
+      (--move-in-direction game-state-in map-pad-in entity-in pathfind-next-direction))
+    pathfind-reachable-p)
+)
+
+;; returns if anything in `target-poses-arr-in` is navigable
+;; `target-poses-arr-in` should be an array of even length of alternating `<x>` and `<y>` positions within a square of `+NEAR_LOOK_RANGE+` to move towards
+(defun move-to-far-entities (game-state-in map-pad-in entity-in target-poses-arr-in)
+  (multiple-value-bind (pathfind-reachable-p pathfind-next-direction)
+      (let ((+LOOK_RANGE+ +FAR_LOOK_RANGE+)
+            (+LOOK_HALF_RANGE+ (truncate +LOOK_RANGE+ 2)))
+        (run-bfs-pathfind (game-state-map-wall-data game-state-in)
+                          (game-state-map-chunks game-state-in)
+                          nil
+                          (entity-map-x entity-in)
+                          (entity-map-y entity-in)
+                          target-poses-arr-in))
+    (when (and pathfind-reachable-p pathfind-next-direction)
+      (--move-in-direction game-state-in map-pad-in entity-in pathfind-next-direction))
+    pathfind-reachable-p)
 )
 
 ;; always returns `t`

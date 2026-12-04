@@ -9,5 +9,7 @@
           (:color (:r 100 :g 100 :b 255)
            :spawn-center (:x 20 :y 20)
            :spawn-radius 10
-           :count 5)
+           :count 10)
         ))
+;; TODO: make config options on team built-in ai settings (have mode which can be `"model"` or `"built-in"`)
+;; TODO: make death sound
