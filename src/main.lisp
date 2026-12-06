@@ -203,21 +203,36 @@
 
 ;; ---------------------------------------------------------------------------------------------------------
 
+(defparameter +DEFAULT_TEAM_LOW_HEALTH_THRES+ 33)
+(defparameter +DEFAULT_NPC_HEAL_MIN_DIFF+ 20)
+(defparameter +DEFAULT_NPC_AGGRESSION_BALANCE+ nil)
+
 (defstruct team
   color-default
   color-hurting
   color-healing
   spawn-center
   spawn-radius
+  low-health-thres
+  heal-min-diff
+  aggression-balance
+  self-preserve-chance
+  wander-override-chance
   count)
 ;; [<team>] or `nil` (if before initialization)
 (defvar *teams* nil)
 (defvar *player-team-id* 0)
+(defvar *tick-seconds-delay* 1.0d0)
 
 (defun init-teams (config-obj-in)
   (setq *player-team-id* (getf config-obj-in :self-team))
   (unless *player-team-id*
     (setq *player-team-id* 0))
+
+  (setq *tick-seconds-delay* (getf config-obj-in :tick-seconds-delay))
+  (unless *tick-seconds-delay*
+    (setq *tick-seconds-delay* 1.0d0))
+  (setq +ENTITIES_TICK_DELTA_TIME+ (* *tick-seconds-delay* internal-time-units-per-second))
 
   (let ((config-teams (getf config-obj-in :teams)))
     (unless config-teams
@@ -247,6 +262,14 @@
                                  :spawn-center (cons (getf config-spawn-center :x)
                                                      (getf config-spawn-center :y))
                                  :spawn-radius (getf cur-config-team :spawn-radius)
+                                 :low-health-thres (or (getf cur-config-team :low-health-thres)
+                                                       +DEFAULT_TEAM_LOW_HEALTH_THRES+)
+                                 :heal-min-diff (or (getf cur-config-team :heal-min-diff)
+                                                    +DEFAULT_NPC_HEAL_MIN_DIFF+)
+                                 :aggression-balance (or (getf cur-config-team :aggression-balance)
+                                                         +DEFAULT_NPC_AGGRESSION_BALANCE+)
+                                 :self-preserve-chance (getf cur-config-team :self-preserve-chance)
+                                 :wander-override-chance (getf cur-config-team :wander-override-chance)
                                  :count (getf cur-config-team :count))))))))))
 )
 
@@ -920,51 +943,98 @@
       (when (or (null player-id)
                 (/= player-id cur-entity-id))
         (let* ((cur-entity-health (entity-health cur-entity))
-               (cur-entity-health-good-p (>= cur-entity-health 33)))
+               (cur-team (aref *teams* (entity-team-id cur-entity)))
+               (cur-entity-health-good-p (>= cur-entity-health (team-low-health-thres cur-team)))
+               (cur-team-aggression-balance (team-aggression-balance cur-team))
+               (cur-team-self-preserve-chance (team-self-preserve-chance cur-team))
+               (cur-team-wander-override-chance (team-wander-override-chance cur-team))
+               ;; should this entity prefer attacking/moving to enemy over healing/moving to ally when both choices are available ?
+               (aggro-p (and cur-team-aggression-balance
+                             (plusp cur-team-aggression-balance)
+                             (< (random 1.0)
+                                cur-team-aggression-balance)))
+               ;; should this entity prefer healing/moving to ally over attacking/moving to enemy when both choices are available ?
+               (defensive-p (and cur-team-aggression-balance
+                                 (minusp cur-team-aggression-balance)
+                                 (> (- (random 1.0))
+                                    cur-team-aggression-balance)))
+               (self-preserve-p (or (null cur-team-self-preserve-chance)
+                                    (< (random 1.0)
+                                       cur-team-self-preserve-chance)))
+               (wander-override-p (and cur-team-wander-override-chance
+                                       (< (random 1.0)
+                                          cur-team-wander-override-chance))))
           (or ;; try acting on adjacent entities first
-              ;;   1. if health >= 33: attack any adjacent enemy
-              ;;   2. if health >= 33: heal any adjacent damaged ally
+              ;;   1. if health >= `low-health-thres` AND `defensive-p` is `nil`:
+              ;;        - attack any adjacent enemy
+              ;;   2. if health >= `low-health-thres` AND `aggro-p` is `nil`:
+              ;;        - heal any adjacent damaged ally
               (let ((adjacent-data (get-adjacent-entities map-chunks-in (entity-map-x cur-entity) (entity-map-y cur-entity))))
                 (when cur-entity-health-good-p
-                  (or (attack-adjacent-enemies game-state-in map-pad-in cur-entity adjacent-data)
-                      (heal-adjacent-allies game-state-in map-pad-in cur-entity adjacent-data))))
+                  (or (unless defensive-p
+                        (attack-adjacent-enemies game-state-in map-pad-in cur-entity adjacent-data))
+                      (unless aggro-p
+                        (heal-adjacent-allies game-state-in map-pad-in cur-entity cur-team adjacent-data)))))
+
+              ;; move randomly and ignore other entities if the `wander-override-p` is non-`nil`
+              (when wander-override-p
+                (move-randomly game-state-in map-pad-in cur-entity)
+                t)
+
               ;; try moving towards nearby entities (try next one if any priority target is inaccessible)
               (multiple-value-bind (need-heal-allies can-heal-allies enemies)
                   (get-near-entities entities-in map-chunks-in cur-entity)
                 (if cur-entity-health-good-p
-                  ;;   1. if health >= 33 AND if any allies with >=`+ALLY_HEAL_MIN_DIFF+` health *less* than `cur-entity` is near:
-                  ;;        - Move towards those allies
-                  ;;   2. if health >= 33 AND any enemies are near:
-                  ;;        - Move towards those enemies
-                  (or (when (plusp (length need-heal-allies))
+                  (or ;;  1. if health >= `low-health-thres`
+                      ;;       AND any allies with >=`heal-min-diff` health *less* than `cur-entity` is near
+                      ;;       AND `aggro-p` is `nil`:
+                      ;;       - Move towards those allies
+                      (when (and (plusp (length need-heal-allies))
+                                 (not aggro-p))
                         (move-to-near-entities game-state-in map-pad-in cur-entity
                                                (pos-entity-id-arr-to-poses-arr need-heal-allies)))
-                      (when (plusp (length enemies))
+                      ;;  2. if health >= `low-health-thres`
+                      ;;       AND any enemies are near
+                      ;;       AND `defensive-p` is `nil`:
+                      ;;       - Move towards those enemies
+                      (when (and (plusp (length enemies))
+                                 (not defensive-p))
                         (move-to-near-entities game-state-in map-pad-in cur-entity
                                                (pos-entity-id-arr-to-poses-arr enemies))))
-                  ;;   1. if health < 33 AND if any allies with >=`+ALLY_HEAL_MIN_DIFF+` health *more* than `cur-entity` is near:
-                  ;;        - Move towards those allies
-                  ;;   2. if health < 33 AND there are enemies near:
-                  ;;        - Move *away* from those enemies
-                  (or (when (plusp (length can-heal-allies))
+                  (or ;;   1. if `health < `low-health-thres`
+                      ;;        AND any allies with >=`heal-min-diff` health *more* than `cur-entity` is near:
+                      ;;        AND `aggro-p` is `nil`:
+                      ;;        - Move towards those allies
+                      (when (and (plusp (length can-heal-allies))
+                                 (not aggro-p))
                         (move-to-near-entities game-state-in map-pad-in cur-entity
                                                (pos-entity-id-arr-to-poses-arr can-heal-allies)))
-                      (when (plusp (length enemies))
+                      ;;   2. if health < `low-health-thres`
+                      ;;        AND there are enemies near
+                      ;;        AND `self-preserve-p` is non-`nil`:
+                      ;;        - Move *away* from those enemies
+                      (when (and (plusp (length enemies))
+                                 self-preserve-p)
                         (move-away-near-entities game-state-in map-pad-in cur-entity
                                                  (pos-entity-id-arr-to-poses-arr enemies))))))
 
               ;; try moving towards a general direction
-              ;;   1. if a direction has allies:
+              ;;   1. if a direction has allies
+              ;;        AND `aggro-p` is `nil`:
               ;;        - Move towards those allies
-              ;;   2. if health >= 33 AND a direction has enemies:
+              ;;   2. if direction has enemies
+              ;;        AND ((`aggro-p` is non-`nil` AND `defensive-p` is `nil`)
+              ;;              OR health >= `low-health-thres`):
               ;;        - Move towards those enemies
               (macrolet ((get-targets-in-direction (direction-in)
                            `(multiple-value-bind (need-heal-allies can-heal-allies enemies)
                                 (get-direction-entities entities-in map-chunks-in cur-entity ,direction-in)
                               (cond
-                                ((plusp (+ (length need-heal-allies) (length can-heal-allies)))
+                                ((and (plusp (+ (length need-heal-allies) (length can-heal-allies)))
+                                      (not aggro-p))
                                   (concatenate 'vector need-heal-allies can-heal-allies))
-                                (cur-entity-health-good-p
+                                ((or (and aggro-p (not defensive-p))
+                                     cur-entity-health-good-p)
                                   enemies)
                                 (t
                                   #())))))
@@ -1000,12 +1070,11 @@
         (return (cdr cur-data)))))
 )
 
-;; heals an ally entity from `adjacent-data-in` if one was present and if one has >=20 less health than `entity-in`'s health
+;; heals an ally entity from `adjacent-data-in` if one was present and if one has >=`heal-min-diff` less health than `entity-in`'s health
 ;; returns `nil` if no entity was found for this step
 ;;      or a direction that was found
 ;; `adjacent-data-in` is a list of `(cons <entity-id> <direction-from-entity-in)`
-(defparameter +NPC_HEAL_MIN_DIFF+ 20)
-(defun heal-adjacent-allies (game-state-in map-pad-in entity-in adjacent-data-in)
+(defun heal-adjacent-allies (game-state-in map-pad-in entity-in team-in adjacent-data-in)
   (let ((entities-in (game-state-entities game-state-in))
         (team-id-in (entity-team-id entity-in))
         (entity-in-health (entity-health entity-in)))
@@ -1017,7 +1086,7 @@
                       (entity-team-id cur-entity))
                    (< cur-entity-health +ENTITY_MAX_HEALTH+)
                    (>= (- entity-in-health cur-entity-health)
-                       +NPC_HEAL_MIN_DIFF+))
+                       (team-heal-min-diff team-in)))
           (heal-entity game-state-in map-pad-in entity-in
                        (cdr cur-data))
           (return (cdr cur-data))))))
