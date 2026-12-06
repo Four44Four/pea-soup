@@ -184,6 +184,9 @@
 (defparameter +HEAL_MP3_PATH_REL+ "resources/magic_spell.mp3")
 (defparameter +HEAL_MP3+ nil)
 
+(defparameter +DEATH_MP3_PATH_REL+ "resources/death.mp3")
+(defparameter +DEATH_MP3+ nil)
+
 (defmacro with-loaded-audio (&rest body-in)
   `(progn
      (sdl2-mixer:init :mp3)
@@ -192,11 +195,13 @@
 
      (setq +ATTACK_MP3+ (sdl2-mixer:load-wav (merge-pathnames +ATTACK_MP3_PATH_REL+ +BASE_DIR+)))
      (setq +HEAL_MP3+ (sdl2-mixer:load-wav (merge-pathnames +HEAL_MP3_PATH_REL+ +BASE_DIR+)))
+     (setq +DEATH_MP3+ (sdl2-mixer:load-wav (merge-pathnames +DEATH_MP3_PATH_REL+ +BASE_DIR+)))
 
      ,@body-in
 
      (sdl2-mixer:free-chunk +ATTACK_MP3+)
      (sdl2-mixer:free-chunk +HEAL_MP3+)
+     (sdl2-mixer:free-chunk +DEATH_MP3+)
      (sdl2-mixer:close-audio)
      (sdl2-mixer:quit))
 )
@@ -538,9 +543,16 @@
 )
 
 (defun try-play-sound (sound-in)
-  (when (< (sdl2-mixer:playing -1) +AUDIO_CHANNEL_COUNT+)
+  ;; reserve 1 for death sound
+  (when (< (sdl2-mixer:playing -1) (1- +AUDIO_CHANNEL_COUNT+))
     ;; (ignore-errors)
     (sdl2-mixer:play-channel -1 sound-in +NO_LOOP_AUDIO+))
+)
+
+(defun try-play-sound-death ()
+  (when (< (sdl2-mixer:playing -1) +AUDIO_CHANNEL_COUNT+)
+    ;; (ignore-errors)
+    (sdl2-mixer:play-channel -1 +DEATH_MP3+ +NO_LOOP_AUDIO+))
 )
 
 (deftype action-type ()
@@ -933,6 +945,7 @@
     (when (zerop cur-health)
       ;; (setf (aref (game-state-map-entity-data game-state-in) (entity-map-y entity-in) (entity-map-x entity-in))
       ;;       0)
+      (try-play-sound-death)
       (chunk-remove entities-in
                     (game-state-map-chunks game-state-in)
                     entity-in)

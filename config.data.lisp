@@ -81,5 +81,3 @@
              ;; :self-preserve-chance 0.5
              :wander-override-chance 0.1))
         ))
-;; TODO: make config options on team built-in ai settings (have mode which can be `"model"` or `"built-in"`)
-;; TODO: make death sound
