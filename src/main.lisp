@@ -223,9 +223,11 @@
 (defvar *teams* nil)
 (defvar *player-team-id* 0)
 (defvar *tick-seconds-delay* 1.0d0)
-(defvar *player-spawn-p* nil)
 
-(defvar +CONFIG_VERSION+ 2)
+(defvar *player-spawn-p* nil)
+(defvar *player-spawn-center* nil)
+
+(defvar +CONFIG_VERSION+ 3)
 
 ;; returns `(values :config-ver-mismatch <mismatch-string>)` if the `:config-version` from `config-obj-in` does not match `+CONFIG_VERSION+`
 ;;      or `(values :missing-required-key <missing-key-string>)` if a required key is missing
@@ -246,6 +248,19 @@
     (setq *player-team-id* (getf config-obj-in :player-team))
     (unless *player-team-id*
       (setq *player-team-id* 0))
+
+    (let ((player-spawn-center-in (getf config-obj-in :player-spawn-center)))
+      (if player-spawn-center-in
+        (let ((spawn-center-x (getf player-spawn-center-in :x))
+              (spawn-center-y (getf player-spawn-center-in :y)))
+          (unless spawn-center-x
+            (return-from init-teams (values :missing-required-key "No `:player-spawn-center` > `:x` in config file")))
+          (unless spawn-center-y
+            (return-from init-teams (values :missing-required-key "No `:player-spawn-center` > `:y` in config file")))
+          (setq *player-spawn-center* (cons spawn-center-x spawn-center-y)))
+
+        (setq *player-spawn-center* (cons 0 0))))
+    
 
     (setq *tick-seconds-delay* (getf config-obj-in :tick-seconds-delay))
     (unless *tick-seconds-delay*
@@ -334,7 +349,7 @@
 ;; (defparameter +CHUNKS_PER_COL+ (ceiling +MAP_HEIGHT+ +CHUNK_SIZE+))
 (defparameter +MAP_SPAWN_RADIUS+ 10)
   ;; (defparameter +OTHERS_SPAWN_MAX_INIT_RADIUS+ 5)
-(defparameter +OTHERS_SPAWN_MAX_TRY_RADIUS+ 10)
+(defparameter +SPAWN_MAX_TRY_RADIUS+ 10)
 ;; (defparameter +FLOOR_DEFAULT_CHAR_CODE+ (char-code #\Space))
 ;; (defparameter +WALL_DEFAULT_CHAR_CODE+ (char-code #\Space))
 (defparameter +ENTITIES_TICK_DELTA_TIME+ (* 1 internal-time-units-per-second))
@@ -794,14 +809,23 @@
 
 (defun on-first-frame (map-pad-in game-state-in
                        viewport-width-in viewport-height-in)
-  (let ((player-spawn-map-x (+ (game-state-cur-x game-state-in) (ash viewport-width-in -1)))
-        (player-spawn-map-y (+ (game-state-cur-y game-state-in) (ash viewport-height-in -1))))
+  (let ((player-spawn-map-x (car *player-spawn-center*))
+        (player-spawn-map-y (cdr *player-spawn-center*)))
 
-    (clear-spawn-area map-pad-in game-state-in player-spawn-map-x player-spawn-map-y)
+    ;; (clear-spawn-area map-pad-in game-state-in player-spawn-map-x player-spawn-map-y)
 
     (when *player-spawn-p*
-      (spawn-player map-pad-in game-state-in player-spawn-map-x player-spawn-map-y
-                    *player-team-id*))
+      (multiple-value-bind (cur-spawn-map-x cur-spawn-map-y)
+          (get-next-available-pos (game-state-map-wall-data game-state-in) player-spawn-map-x player-spawn-map-y +SPAWN_MAX_TRY_RADIUS+)
+        (if cur-spawn-map-x
+          (spawn-player map-pad-in game-state-in
+                        cur-spawn-map-x
+                        cur-spawn-map-y
+                        *player-team-id*)
+          (spawn-player map-pad-in game-state-in
+                        player-spawn-map-x
+                        player-spawn-map-y
+                        *player-team-id*))))
 
     ;; spawn NPCs
     (loop for cur-team across *teams*
@@ -816,11 +840,15 @@
                 (entity-spawn-map-y (+ cur-spawn-center-y (- (random (1+ (* 2 cur-spawn-radius)))
                                                           cur-spawn-radius))))
             (multiple-value-bind (cur-spawn-map-x cur-spawn-map-y)
-                (get-next-available-pos (game-state-map-wall-data game-state-in) entity-spawn-map-x entity-spawn-map-y +OTHERS_SPAWN_MAX_TRY_RADIUS+)
-              (when cur-spawn-map-x
+                (get-next-available-pos (game-state-map-wall-data game-state-in) entity-spawn-map-x entity-spawn-map-y +SPAWN_MAX_TRY_RADIUS+)
+              (if cur-spawn-map-x
                 (spawn-entity map-pad-in game-state-in
                               cur-spawn-map-x
                               cur-spawn-map-y
+                              i)
+                (spawn-entity map-pad-in game-state-in
+                              cur-spawn-center-x
+                              cur-spawn-center-y
                               i))))))))
 )
 
@@ -978,17 +1006,17 @@
                       team-id-in))
 )
 
-(defun clear-spawn-area (map-pad-in game-state-in
-                         map-x-in map-y-in)
-  (let ((start-x (max 0 (- map-x-in +MAP_SPAWN_RADIUS+)))
-        (start-y (max 0 (- map-y-in +MAP_SPAWN_RADIUS+)))
-        (end-x-exc (+ map-x-in +MAP_SPAWN_RADIUS+))
-        (end-y-exc (+ map-y-in +MAP_SPAWN_RADIUS+)))
-    (loop for x from start-x below end-x-exc do
-      (loop for y from start-y below end-y-exc do
-        (set-map-cell map-pad-in game-state-in
-                      x y 0))))
-)
+;; (defun clear-spawn-area (map-pad-in game-state-in
+;;                          map-x-in map-y-in)
+;;   (let ((start-x (max 0 (- map-x-in +MAP_SPAWN_RADIUS+)))
+;;         (start-y (max 0 (- map-y-in +MAP_SPAWN_RADIUS+)))
+;;         (end-x-exc (+ map-x-in +MAP_SPAWN_RADIUS+))
+;;         (end-y-exc (+ map-y-in +MAP_SPAWN_RADIUS+)))
+;;     (loop for x from start-x below end-x-exc do
+;;       (loop for y from start-y below end-y-exc do
+;;         (set-map-cell map-pad-in game-state-in
+;;                       x y 0))))
+;; )
 
 ;; ------------------------------------------------------------------------------------------------------------
 ;; ENTITY BEHAVIORS
