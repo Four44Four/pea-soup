@@ -224,53 +224,94 @@
 (defvar *player-team-id* 0)
 (defvar *tick-seconds-delay* 1.0d0)
 
+(defvar +CONFIG_VERSION+ 1)
+
+;; returns `(values :config-ver-mismatch <mismatch-string>)` if the `:config-version` from `config-obj-in` does not match `+CONFIG_VERSION+`
+;;      or `(values :missing-required-key <missing-key-string>)` if a required key is missing
+;;      or `(values :misc-error <error-message-string>)` if some other error occurs while loading config-file
+;;      or `(values t "")` otherwise
 (defun init-teams (config-obj-in)
-  (setq *player-team-id* (getf config-obj-in :self-team))
-  (unless *player-team-id*
-    (setq *player-team-id* 0))
+  (handler-case (progn
+    (let ((config-version-in (getf config-obj-in :config-version)))
+      (unless config-version-in
+        (return-from init-teams (values :missing-required-key "Missing `:config-version` in config file")))
+      (when (/= config-version-in +CONFIG_VERSION+)
+        (return-from init-teams (values :config-ver-mismatch
+                                        (format nil "Required config version is `~A`, found config version `~A` in file (read documentation on changes)"
+                                                    +CONFIG_VERSION+ config-version-in)))))
 
-  (setq *tick-seconds-delay* (getf config-obj-in :tick-seconds-delay))
-  (unless *tick-seconds-delay*
-    (setq *tick-seconds-delay* 1.0d0))
-  (setq +ENTITIES_TICK_DELTA_TIME+ (* *tick-seconds-delay* internal-time-units-per-second))
+    (setq *player-team-id* (getf config-obj-in :self-team))
+    (unless *player-team-id*
+      (setq *player-team-id* 0))
 
-  (let ((config-teams (getf config-obj-in :teams)))
-    (unless config-teams
-      (error "No teams defined in ~A" +CONFIG_FILE_PATH+))
+    (setq *tick-seconds-delay* (getf config-obj-in :tick-seconds-delay))
+    (unless *tick-seconds-delay*
+      (setq *tick-seconds-delay* 1.0d0))
+    (setq +ENTITIES_TICK_DELTA_TIME+ (* *tick-seconds-delay* internal-time-units-per-second))
 
-    (setq *teams* (make-array (length config-teams) :element-type '(or null team) :initial-element nil))
+    (let ((config-teams (getf config-obj-in :teams)))
+      (unless config-teams
+        (return-from init-teams (values :missing-required-key "Missing `:teams` in config file")))
 
-    (loop for cur-config-team in config-teams
-          for i from 0 do
-      (let ((config-color-triple (getf cur-config-team :color))
-            (config-spawn-center (getf cur-config-team :spawn-center)))
-        (multiple-value-bind (r-default g-default b-default)
-            (color-255-to-1000 (getf config-color-triple :r)
-                               (getf config-color-triple :g)
-                               (getf config-color-triple :b))
-          (multiple-value-bind (r-reddish g-reddish b-reddish)
-              (color-reddish r-default g-default b-default)
-            (multiple-value-bind (r-greenish g-greenish b-greenish)
-                (color-greenish r-default g-default b-default)
-              (let ((team-default-color-id (--init-color r-default g-default b-default))
-                    (team-reddish-color-id (--init-color r-reddish g-reddish b-reddish))
-                    (team-greenish-color-id (--init-color r-greenish g-greenish b-greenish)))
-                (setf (aref *teams* i)
-                      (make-team :color-default (--init-color-pair charms/ll:COLOR_BLACK team-default-color-id)
-                                 :color-hurting (--init-color-pair charms/ll:COLOR_BLACK team-reddish-color-id)
-                                 :color-healing (--init-color-pair charms/ll:COLOR_BLACK team-greenish-color-id)
-                                 :spawn-center (cons (getf config-spawn-center :x)
-                                                     (getf config-spawn-center :y))
-                                 :spawn-radius (getf cur-config-team :spawn-radius)
-                                 :low-health-thres (or (getf cur-config-team :low-health-thres)
-                                                       +DEFAULT_TEAM_LOW_HEALTH_THRES+)
-                                 :heal-min-diff (or (getf cur-config-team :heal-min-diff)
-                                                    +DEFAULT_NPC_HEAL_MIN_DIFF+)
-                                 :aggression-balance (or (getf cur-config-team :aggression-balance)
-                                                         +DEFAULT_NPC_AGGRESSION_BALANCE+)
-                                 :self-preserve-chance (getf cur-config-team :self-preserve-chance)
-                                 :wander-override-chance (getf cur-config-team :wander-override-chance)
-                                 :count (getf cur-config-team :count))))))))))
+      (setq *teams* (make-array (length config-teams) :element-type '(or null team) :initial-element nil))
+
+      (loop for cur-config-team in config-teams
+            for i from 0 do
+        (let ((config-color-triple (getf cur-config-team :color))
+              (config-spawn-center (getf cur-config-team :spawn-center))
+              (config-spawn-radius (getf cur-config-team :spawn-radius))
+              (config-team-count (getf cur-config-team :count)))
+          (unless config-color-triple
+            (return-from init-teams (values :missing-required-key "No `:teams` > `:color` in config file")))
+          (unless config-spawn-center
+            (return-from init-teams (values :missing-required-key "No `:teams` > `:spawn-center` in config file")))
+          (unless config-spawn-radius
+            (return-from init-teams (values :missing-required-key "No `:teams` > `:spawn-radius` in config file")))
+          (unless config-team-count
+            (return-from init-teams (values :missing-required-key "No `:teams` > `:count` in config file")))
+          (let ((red-in (getf config-color-triple :r))
+                (green-in (getf config-color-triple :g))
+                (blue-in (getf config-color-triple :b))
+                (spawn-center-x (getf config-spawn-center :x))
+                (spawn-center-y (getf config-spawn-center :y)))
+            (unless red-in
+              (return-from init-teams (values :missing-required-key "No `:teams` > `:color` > `:r` in config file")))
+            (unless blue-in
+              (return-from init-teams (values :missing-required-key "No `:teams` > `:color` > `:b` in config file")))
+            (unless green-in
+              (return-from init-teams (values :missing-required-key "No `:teams` > `:color` > `:g` in config file")))
+            (unless spawn-center-x
+              (return-from init-teams (values :missing-required-key "No `:teams` > `:spawn-center` > `:x` in config file")))
+            (unless spawn-center-y
+              (return-from init-teams (values :missing-required-key "No `:teams` > `:spawn-center` > `:y` in config file")))
+
+            (multiple-value-bind (r-default g-default b-default)
+                (color-255-to-1000 red-in green-in blue-in)
+              (multiple-value-bind (r-reddish g-reddish b-reddish)
+                  (color-reddish r-default g-default b-default)
+                (multiple-value-bind (r-greenish g-greenish b-greenish)
+                    (color-greenish r-default g-default b-default)
+                  (let ((team-default-color-id (--init-color r-default g-default b-default))
+                        (team-reddish-color-id (--init-color r-reddish g-reddish b-reddish))
+                        (team-greenish-color-id (--init-color r-greenish g-greenish b-greenish)))
+                    (setf (aref *teams* i)
+                          (make-team :color-default (--init-color-pair charms/ll:COLOR_BLACK team-default-color-id)
+                                     :color-hurting (--init-color-pair charms/ll:COLOR_BLACK team-reddish-color-id)
+                                     :color-healing (--init-color-pair charms/ll:COLOR_BLACK team-greenish-color-id)
+                                     :spawn-center (cons spawn-center-x spawn-center-y)
+                                     :spawn-radius config-spawn-radius
+                                     :low-health-thres (or (getf cur-config-team :low-health-thres)
+                                                           +DEFAULT_TEAM_LOW_HEALTH_THRES+)
+                                     :heal-min-diff (or (getf cur-config-team :heal-min-diff)
+                                                        +DEFAULT_NPC_HEAL_MIN_DIFF+)
+                                     :aggression-balance (or (getf cur-config-team :aggression-balance)
+                                                             +DEFAULT_NPC_AGGRESSION_BALANCE+)
+                                     :self-preserve-chance (getf cur-config-team :self-preserve-chance)
+                                     :wander-override-chance (getf cur-config-team :wander-override-chance)
+                                     :count config-team-count)))))))))))
+    (error (error-in)
+      (return-from init-teams (values :misc-error (format nil "Error occurred: ~A" error-in)))))
+  (values t "")
 )
 
 (defun load-config ()

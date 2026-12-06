@@ -40,7 +40,8 @@
 ;;           - Does not affect an entity's decision if an ally or enemy is directly adjacent already
 ;;        - If `nil`:
 ;;           - Will never wander instead of moving towards and ally or enemy
-(:self-team 0 ;; defaults to 0
+(:config-version 1
+ :self-team 0
  :tick-seconds-delay 0.25
  :teams ( ;; 0
           (:color (:r 255 :g 100 :b 100)
