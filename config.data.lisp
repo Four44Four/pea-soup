@@ -7,6 +7,10 @@
 ;;     - Center coordinate as object with keys `:x`, `:y` with >=0 integer values
 ;;  - `:tick-seconds-delay` (optional, defaults to `1.0`)
 ;;     - Seconds as float to wait between each game tick (NPC entity movements and actions)
+;;  - `:npc-behavior-random-seed` (optional, defaults to `nil`)
+;;     - Seed integer for NPC random behavior decision making
+;;     - If `nil`:
+;;        - A new random seed is generated from the load-time timestamp on every loading
 ;;  - `:teams`
 ;;     - List of objects of the following properties
 ;;        - `:color`
@@ -48,11 +52,12 @@
 ;;                 - Does not affect an entity's decision if an ally or enemy is directly adjacent already
 ;;              - If `nil`:
 ;;                 - Will never wander instead of moving towards and ally or enemy
-(:config-version 4
+(:config-version 5
  :has-player nil
  :player-team 0
  :player-spawn-center (:x 20 :y 30)
  :tick-seconds-delay 0.25
+ :npc-behavior-random-seed 1
  :teams ( ;; 0
           (:color (:r 255 :g 100 :b 100)
            :spawn-center (:x 40 :y 20)

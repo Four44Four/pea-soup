@@ -227,7 +227,9 @@
 (defvar *player-spawn-p* nil)
 (defvar *player-spawn-center* nil)
 
-(defvar +CONFIG_VERSION+ 4)
+(defvar *npc-behavior-random-seed* nil)
+
+(defvar +CONFIG_VERSION+ 5)
 
 ;; returns `(values :config-ver-mismatch <mismatch-string>)` if the `:config-version` from `config-obj-in` does not match `+CONFIG_VERSION+`
 ;;      or `(values :missing-required-key <missing-key-string>)` if a required key is missing
@@ -266,6 +268,12 @@
     (unless *tick-seconds-delay*
       (setq *tick-seconds-delay* 1.0d0))
     (setq +ENTITIES_TICK_DELTA_TIME+ (* *tick-seconds-delay* internal-time-units-per-second))
+
+    (let ((npc-behavior-random-seed-in (getf config-obj-in :npc-behavior-random-seed)))
+      ;; SBCL locked
+      (if npc-behavior-random-seed-in
+        (setq *npc-behavior-random-seed* (sb-ext:seed-random-state npc-behavior-random-seed-in))
+        (setq *npc-behavior-random-seed* (sb-ext:seed-random-state (get-universal-time)))))
 
     (let ((config-teams (getf config-obj-in :teams)))
       (unless config-teams
@@ -1053,18 +1061,18 @@
                ;; should this entity prefer attacking/moving to enemy over healing/moving to ally when both choices are available ?
                (aggro-p (and cur-team-aggression-balance
                              (plusp cur-team-aggression-balance)
-                             (< (random 1.0)
+                             (< (random 1.0 *npc-behavior-random-seed*)
                                 cur-team-aggression-balance)))
                ;; should this entity prefer healing/moving to ally over attacking/moving to enemy when both choices are available ?
                (defensive-p (and cur-team-aggression-balance
                                  (minusp cur-team-aggression-balance)
-                                 (> (- (random 1.0))
+                                 (> (- (random 1.0 *npc-behavior-random-seed*))
                                     cur-team-aggression-balance)))
                (self-preserve-p (or (null cur-team-self-preserve-chance)
-                                    (< (random 1.0)
+                                    (< (random 1.0 *npc-behavior-random-seed*)
                                        cur-team-self-preserve-chance)))
                (wander-override-p (and cur-team-wander-override-chance
-                                       (< (random 1.0)
+                                       (< (random 1.0 *npc-behavior-random-seed*)
                                           cur-team-wander-override-chance))))
           (or ;; try acting on adjacent entities first
               ;;   1. if health >= `low-health-thres` AND `defensive-p` is `nil`:
@@ -1140,7 +1148,7 @@
                                   enemies)
                                 (t
                                   #())))))
-                (let* ((dir-idx (random 4))
+                (let* ((dir-idx (random 4 *npc-behavior-random-seed*))
                        (targets-in-direction (loop for i from 0 below 4
                                                    for cur-dir = (svref #(:up :down :left :right)
                                                                         ;; power of 2 modulo hack (whatever `dir-idx` is, start incrementing from there and wrap around to 0 when 4 is reached)
@@ -1316,7 +1324,7 @@
 
 ;; always returns `t`
 (defun move-randomly (game-state-in map-pad-in entity-in)
-  (case (random 4)
+  (case (random 4 *npc-behavior-random-seed*)
     (0
       (move-entity game-state-in map-pad-in entity-in
                    (1+ (entity-map-x entity-in)) (entity-map-y entity-in)))
