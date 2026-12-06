@@ -31,6 +31,8 @@
 ;;           - Team NPC entity count as as integer
 ;;        - `:ai-mode`
 ;;           - String mode that can be `"model"` or `"built-in"`
+;;        - `:spawn-location-random-seed` (optional, defaults to `0`)
+;;           - Seed integer for random radius spawning locations
 ;;        - `:built-in-settings` (optional, defaults to `nil`)
 ;;           - List of built-in configuration settings as object
 ;;              - `:heal-min-diff` (optional, defaults to `22`)
@@ -75,6 +77,7 @@
            :spawn-radius 10
            :count 10
            :ai-mode "built-in"
+           :spawn-location-random-seed 420
 
            :built-in-settings (
              ;; :heal-min-diff 5
@@ -87,6 +90,7 @@
            :spawn-radius 10
            :count 10
            :ai-mode "built-in"
+           :spawn-location-random-seed 419
 
            :built-in-settings (
              ;; :self-preserve-chance 0.5
