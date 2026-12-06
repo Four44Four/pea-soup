@@ -46,9 +46,132 @@
   (entity-count 0 :type (unsigned-byte 16))
 )
 
+(defparameter +PERLIN_GRADIENTS+ #((1.0d0 . 1.0d0) (-1.0d0 . 1.0d0) (1.0d0 . -1.0d0) (-1.0d0 . -1.0d0)
+                                   (1.0d0 . 0.0d0) (-1.0d0 . 0.0d0) (0.0d0 .  1.0d0) ( 0.0d0 . -1.0d0)))
+
+;; returns a 512 element array as a perlin permutation table
+(defun --make-perlin-permutation-arr (seed-in)
+  (let ((p (make-array 256 :element-type '(unsigned-byte 8)))
+        (ret-arr (make-array 512 :element-type '(unsigned-byte 8)))
+        (rng-state (sb-ext:seed-random-state seed-in)))
+    (loop for i from 0 below 256 do
+      (setf (aref p i) i))
+    ;; do fisher yates shuffle
+    (loop for i from 255 downto 1 do
+      (let ((j (random (1+ i) rng-state)))
+        (rotatef (aref p i)
+                 (aref p j))))
+    (loop for i from 0 below (length ret-arr) do
+      (setf (aref ret-arr i)
+            (aref p (logand i 255))))
+    ret-arr)
+)
+
+(declaim (inline --perlin-fade --perlin-gradient))
+
+(defun --perlin-fade (t-in)
+  (declare (type double-float t-in))
+  (* t-in t-in t-in
+     (+ (* t-in (- (* t-in 6.0d0)
+                   15.0d0))
+                10.0d0))
+)
+
+(defun --perlin-gradient (hash-in x-in y-in)
+  (declare (type (unsigned-byte 8) hash-in)
+           (type double-float x-in y-in))
+  (let ((g (aref +PERLIN_GRADIENTS+ (logand hash-in 7))))
+    (+ (* (car g) x-in)
+       (* (cdr g) y-in)))
+)
+
+(defun --perlin-2d (x-in y-in permutation-arr-in)
+  (declare (type double-float x-in y-in)
+           (type (simple-array (unsigned-byte 8) (512)) permutation-arr-in))
+  (let* ((xi (logand (floor x-in) 255))
+         (yi (logand (floor y-in) 255))
+         (xf (- x-in (floor x-in)))
+         (yf (- y-in (floor y-in)))
+         (u (--perlin-fade xf))
+         (v (--perlin-fade yf))
+         (aa (aref permutation-arr-in (+ (aref permutation-arr-in xi) yi)))
+         (ab (aref permutation-arr-in (+ (aref permutation-arr-in xi) (1+ yi))))
+         (ba (aref permutation-arr-in (+ (aref permutation-arr-in (1+ xi)) yi)))
+         (bb (aref permutation-arr-in (+ (aref permutation-arr-in (1+ xi)) (1+ yi))))
+         (x1 (lerp-double (--perlin-gradient aa xf            yf)
+                          (--perlin-gradient ba (- xf 1.0d0)  yf)
+                          u))
+         (x2 (lerp-double (--perlin-gradient ab xf            (- yf 1.0d0))
+                          (--perlin-gradient bb (- xf 1.0d0)  (- yf 1.0d0))
+                          u)))
+    (lerp-double x1 x2 v))
+)
+
+(defun --fbm-2d (x-in y-in permutation-arr-in octaves-in)
+  (declare (type double-float x-in y-in)
+           (type (simple-array (unsigned-byte 8) (512)) permutation-arr-in)
+           (type fixnum octaves-in))
+  (let ((total 0.0d0)
+        (frequency 1.0d0)
+        (amplitude 1.0d0)
+        (max-val 0.0d0))
+    (loop repeat octaves-in do
+      (incf total (* (--perlin-2d (* x-in frequency)
+                                  (* y-in frequency)
+                                  permutation-arr-in)
+                     amplitude))
+      (incf max-val amplitude)
+      (setf amplitude (* amplitude 0.5d0)
+            frequency (* frequency 2.0d0)))
+    (/ total max-val))
+)
+
+;; returns a 2d bit array
+;; `type-in` can be `nil` (return an empty map with no walls)
+;;       or `"perlin"`, `"tunnels"`, `"maze"`, `"twisted"`
+;; `seed-in` is a fixnum that controls what the map wall pattern looks like
+;; `scale-in` is a double-float that controls how much to shrink the noise pattern
+(defun generate-map-wall-data (width-in height-in type-in seed-in scale-in)
+  (let ((ret-arr (make-array (list height-in width-in)
+                             :element-type 'bit
+                             :initial-element 0)))
+   (unless type-in
+     (return-from generate-map-wall-data ret-arr))
+
+   (loop with permutation-arr = (--make-perlin-permutation-arr seed-in)
+         with perlin-p = (string-equal type-in "perlin")
+         with tunnels-p = (string-equal type-in "tunnels")
+         with maze-p = (string-equal type-in "maze")
+         with twisted-p = (string-equal type-in "twisted")
+         for x from 0 below width-in do
+      (loop for y from 0 below height-in
+            for fx = (* scale-in (float x 1.0d0))
+            for fy = (* scale-in (float y 1.0d0)) do
+        ;; (when (zerop (random (1+ x)))
+        ;;   (setf (sbit ret-arr y x)
+        ;;         1))
+        (when (cond
+                (perlin-p
+                  (> (--fbm-2d (* fx 0.035d0) (* fy 0.035d0) permutation-arr 3)
+                     0.08d0))
+                (tunnels-p
+                  (< (- 1.0d0 (abs (--fbm-2d (* fx 0.025d0) (* fy 0.025d0) permutation-arr 2)))
+                     0.86d0))
+                (maze-p
+                  (= (/ (floor (* (+ (--perlin-2d (* fx 0.08d0) (* fy 0.08d0) permutation-arr) 1.0d0)
+                                  2.0d0))
+                        2.0d0)
+                     1.0d0))
+                (t
+                  (error "Unknown map terrain type: ~A" type-in)))
+          (setf (sbit ret-arr y x)
+                1))))
+    ret-arr)
+)
+
 (declaim (inline in-map-bounds-p
                  --get-chunk-coord --get-chunk-local-coord --get-chunk-flat-entity-data-idx
-                 chunk-get))
+                 chunk-get tile-open-p))
 
 (defun in-map-bounds-p (map-x-in map-y-in)
   (declare (type fixnum map-x-in map-y-in)
@@ -89,6 +212,11 @@
                                                    (--get-chunk-coord global-map-x-in)))
         (--get-chunk-local-coord global-map-y-in)
         (--get-chunk-local-coord global-map-x-in))
+)
+
+(defun tile-open-p (map-wall-data-in map-chunks-in x-in y-in)
+  (and (zerop (sbit map-wall-data-in y-in x-in))
+       (zerop (chunk-get map-chunks-in x-in y-in)))
 )
 
 ;; returns `t`
@@ -271,51 +399,35 @@
       0))
 )
 
-;; TODO: factor in occupied entity tiles
 ;; returns valid map-x and map-y
 ;;         or `nil` if none are found
 ;; `max-layers-in` must be >= 1
-(defun get-next-available-pos (map-wall-data-in map-x-in map-y-in max-layers-in)
-  (let ((ret-map-x map-x-in)
-        (ret-map-y map-y-in))
-    (unless (in-map-bounds-p map-x-in map-y-in)
-      (error "`map-x-in` and `map-y-in` are not within the world bounds"))
-    ;; only attempt searching if the original `map-x-in` and `map-y-in` are not valid
-    (unless (zerop (sbit map-wall-data-in ret-map-y ret-map-x))
-      ;; square search out 1 layer at a time
-      ;;   return first valid position
-      (loop named search-loop
-            for layer-i from 1 to max-layers-in do
-        (let ((start-x   (clamp (- map-x-in layer-i) 0 +MAP_WIDTH+))
-              (end-x-inc (clamp (+ map-x-in layer-i) 0 +MAP_WIDTH+))
-              (start-y   (clamp (- map-y-in layer-i) 0 +MAP_HEIGHT+))
-              (end-y-inc (clamp (+ map-y-in layer-i) 0 +MAP_HEIGHT+)))
-          ;; top + bottom edges
-          (loop for x from start-x to end-x-inc do
-            (when (zerop (sbit map-wall-data-in start-y x))
-              (setq ret-map-x x
-                    ret-map-y start-y)
-              (return-from search-loop))
-            (when (zerop (sbit map-wall-data-in end-y-inc x))
-              (setq ret-map-x x
-                    ret-map-y end-y-inc)
-              (return-from search-loop)))
-          ;; left + right edges (excluding corners)
-          (loop for y from (1+ start-y) below end-y-inc do
-            (when (zerop (sbit map-wall-data-in y start-x))
-              (setq ret-map-x start-x
-                    ret-map-y y)
-              (return-from search-loop))
-            (when (zerop (sbit map-wall-data-in y end-x-inc))
-              (setq ret-map-x end-x-inc
-                    ret-map-y y)
-              (return-from search-loop))))
-        finally
-          (progn
-            (setq ret-map-x nil
-                  ret-map-y nil)
-            (return-from search-loop))))
-    (values ret-map-x ret-map-y))
+(defun get-next-available-pos (map-wall-data-in map-chunks-in map-x-in map-y-in max-layers-in)
+  (unless (in-map-bounds-p map-x-in map-y-in)
+    (error "`map-x-in` and `map-y-in` are not within the world bounds"))
+  ;; only attempt searching if the original `map-x-in` and `map-y-in` are not valid
+  (when (tile-open-p map-wall-data-in map-chunks-in map-x-in map-y-in)
+    (return-from get-next-available-pos (values map-x-in map-y-in)))
+  ;; square search out 1 layer at a time
+  ;;   return first valid position
+  (loop for layer-i from 1 to max-layers-in do
+    (let ((start-x   (clamp (- map-x-in layer-i) 0 (1- +MAP_WIDTH+)))
+          (end-x-inc (clamp (+ map-x-in layer-i) 0 (1- +MAP_WIDTH+)))
+          (start-y   (clamp (- map-y-in layer-i) 0 (1- +MAP_HEIGHT+)))
+          (end-y-inc (clamp (+ map-y-in layer-i) 0 (1- +MAP_HEIGHT+))))
+      ;; top + bottom edges
+      (loop for x from start-x to end-x-inc do
+        (when (tile-open-p map-wall-data-in map-chunks-in x start-y)
+          (return-from get-next-available-pos (values x start-y)))
+        (when (tile-open-p map-wall-data-in map-chunks-in x end-y-inc)
+          (return-from get-next-available-pos (values x end-y-inc))))
+      ;; left + right edges (excluding corners)
+      (loop for y from (1+ start-y) below end-y-inc do
+        (when (tile-open-p map-wall-data-in map-chunks-in start-x y)
+          (return-from get-next-available-pos (values start-x y)))
+        (when (tile-open-p map-wall-data-in map-chunks-in end-x-inc y)
+          (return-from get-next-available-pos (values end-x-inc y))))))
+  (values nil nil)
 )
 
 ;; returns a list of `(cons <entity-id> <direction-from-entity-*-in>)`

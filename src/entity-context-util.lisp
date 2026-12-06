@@ -128,16 +128,14 @@
                  `(loop while (/= cur-x target-x) do
                    (progn
                      (incf cur-x x-offset)
-                     (unless (and (zerop (sbit map-wall-data cur-y cur-x))
-                                  (zerop (chunk-get map-chunks cur-x cur-y)))
+                     (unless (tile-open-p map-wall-data map-chunks cur-x cur-y)
                        (return-from run-simple-pathfind
                                     (values nil nil))))))
                (go-vertical ()
                  `(loop while (/= cur-y target-y) do
                    (progn
                      (incf cur-y y-offset)
-                     (unless (and (zerop (sbit map-wall-data cur-y cur-x))
-                                  (zerop (chunk-get map-chunks cur-x cur-y)))
+                     (unless (tile-open-p map-wall-data map-chunks cur-x cur-y)
                        (return-from run-simple-pathfind
                                     (values nil nil)))))))
       (if vertical-first-p
@@ -278,10 +276,9 @@
                                      (< neighbor-x max-local-x)
                                      (<= min-local-y neighbor-y)
                                      (< neighbor-y max-local-y)
-                                     (let ((neighbor-global-x (+ rect-start-x neighbor-x))
-                                           (neighbor-global-y (+ rect-start-y neighbor-y)))
-                                       (and (zerop (sbit map-wall-data neighbor-global-y neighbor-global-x))
-                                            (zerop (chunk-get map-chunks neighbor-global-x neighbor-global-y)))))
+                                     (tile-open-p map-wall-data map-chunks
+                                                  (+ rect-start-x neighbor-x)
+                                                  (+ rect-start-y neighbor-y)))
                            do
                        (let* ((next-visited-state-index (+ (* neighbor-y +LOOK_RANGE+) neighbor-x))
                               (next-visited-state (aref *pathfind-visited-state-arr* next-visited-state-index)))
@@ -412,10 +409,9 @@
                 for ny = (+ cur-y (ecase dir (0 -1) (1 1) (2 0) (3 0)))
                 when (and (<= min-local-x nx) (< nx max-local-x)
                           (<= min-local-y ny) (< ny max-local-y)
-                          (let ((gx (+ rect-start-x nx))
-                                (gy (+ rect-start-y ny)))
-                            (and (zerop (sbit map-wall-data gy gx))
-                                 (zerop (chunk-get map-chunks gx gy)))))
+                          (tile-open-p map-wall-data map-chunks
+                                       (+ rect-start-x nx)
+                                       (+ rect-start-y ny)))
                 do
             (let ((n-idx (+ (* ny +LOOK_RANGE+) nx)))
               (when (/= (logand (aref *pathfind-visited-state-arr* n-idx) +PATHFIND_ID_MASK+)
@@ -438,10 +434,9 @@
               for ny = (+ local-src-y (ecase dir (0 -1) (1 1) (2 0) (3 0)))
               when (and (<= min-local-x nx) (< nx max-local-x)
                         (<= min-local-y ny) (< ny max-local-y)
-                        (let ((gx (+ rect-start-x nx))
-                              (gy (+ rect-start-y ny)))
-                          (and (zerop (sbit map-wall-data gy gx))
-                               (zerop (chunk-get map-chunks gx gy)))))
+                        (tile-open-p map-wall-data map-chunks
+                                     (+ rect-start-x nx)
+                                     (+ rect-start-y ny)))
               do
           (let* ((n-idx (+ (* ny +LOOK_RANGE+) nx))
                  (n-entry (aref *pathfind-visited-state-arr* n-idx))

@@ -229,137 +229,143 @@
 (defvar *player-team-id* 0)
 (defvar *tick-seconds-delay* 1.0d0)
 
-(defvar *player-spawn-p* nil)
-(defvar *player-spawn-center* nil)
+(defvar +PLAYER_SPAWN_P+ nil)
+(defvar +PLAYER_SPAWN_CENTER+ nil)
 
 (defvar *npc-behavior-random-seed* nil)
 
-(defvar +CONFIG_VERSION+ 5)
+(defvar +MAP_TERRAIN_TYPE+ nil)
+(defvar +MAP_TERRAIN_SEED+ nil)
+(defvar +MAP_TERRAIN_SCALE+ nil)
+
+(defvar +CONFIG_VERSION+ 6)
 
 ;; returns `(values :config-ver-mismatch <mismatch-string>)` if the `:config-version` from `config-obj-in` does not match `+CONFIG_VERSION+`
 ;;      or `(values :missing-required-key <missing-key-string>)` if a required key is missing
 ;;      or `(values :misc-error <error-message-string>)` if some other error occurs while loading config-file
 ;;      or `(values t "")` otherwise
-(defun init-teams (config-obj-in)
-  (handler-case (progn
-    (let ((config-version-in (getf config-obj-in :config-version)))
-      (unless config-version-in
-        (return-from init-teams (values :missing-required-key "Missing `:config-version` in config file")))
-      (when (/= config-version-in +CONFIG_VERSION+)
-        (return-from init-teams (values :config-ver-mismatch
-                                        (format nil "Required config version is `~A`, found config version `~A` in file (read documentation on changes)"
-                                                    +CONFIG_VERSION+ config-version-in)))))
+(defun load-config ()
+  (let ((config-obj-in (parse-data-file +CONFIG_FILE_PATH+)))
+    (handler-case (progn
+      (let ((config-version-in (getf config-obj-in :config-version)))
+        (unless config-version-in
+          (return-from load-config (values :missing-required-key "Missing `:config-version` in config file")))
+        (when (/= config-version-in +CONFIG_VERSION+)
+          (return-from load-config (values :config-ver-mismatch
+                                           (format nil "Required config version is `~A`, found config version `~A` in file (read documentation on changes)"
+                                                       +CONFIG_VERSION+ config-version-in)))))
 
-    (setq *player-spawn-p* (getf config-obj-in :has-player))
+      (setq +PLAYER_SPAWN_P+ (getf config-obj-in :has-player))
 
-    (setq *player-team-id* (getf config-obj-in :player-team))
-    (unless *player-team-id*
-      (setq *player-team-id* 0))
+      (setq *player-team-id* (getf config-obj-in :player-team))
+      (unless *player-team-id*
+        (setq *player-team-id* 0))
 
-    (let ((player-spawn-center-in (getf config-obj-in :player-spawn-center)))
-      (if player-spawn-center-in
-        (let ((spawn-center-x (getf player-spawn-center-in :x))
-              (spawn-center-y (getf player-spawn-center-in :y)))
-          (unless spawn-center-x
-            (return-from init-teams (values :missing-required-key "No `:player-spawn-center` > `:x` in config file")))
-          (unless spawn-center-y
-            (return-from init-teams (values :missing-required-key "No `:player-spawn-center` > `:y` in config file")))
-          (setq *player-spawn-center* (cons spawn-center-x spawn-center-y)))
+      (let ((player-spawn-center-in (getf config-obj-in :player-spawn-center)))
+        (if player-spawn-center-in
+          (let ((spawn-center-x (getf player-spawn-center-in :x))
+                (spawn-center-y (getf player-spawn-center-in :y)))
+            (unless spawn-center-x
+              (return-from load-config (values :missing-required-key "No `:player-spawn-center` > `:x` in config file")))
+            (unless spawn-center-y
+              (return-from load-config (values :missing-required-key "No `:player-spawn-center` > `:y` in config file")))
+            (setq +PLAYER_SPAWN_CENTER+ (cons spawn-center-x spawn-center-y)))
 
-        (setq *player-spawn-center* (cons 0 0))))
+          (setq +PLAYER_SPAWN_CENTER+ (cons 0 0))))
     
 
-    (setq *tick-seconds-delay* (getf config-obj-in :tick-seconds-delay))
-    (unless *tick-seconds-delay*
-      (setq *tick-seconds-delay* 1.0d0))
-    (setq +ENTITIES_TICK_DELTA_TIME+ (* *tick-seconds-delay* internal-time-units-per-second))
+      (setq *tick-seconds-delay* (getf config-obj-in :tick-seconds-delay))
+      (unless *tick-seconds-delay*
+        (setq *tick-seconds-delay* 1.0d0))
+      (setq +ENTITIES_TICK_DELTA_TIME+ (* *tick-seconds-delay* internal-time-units-per-second))
 
-    (let ((npc-behavior-random-seed-in (getf config-obj-in :npc-behavior-random-seed)))
-      ;; SBCL locked
-      (if npc-behavior-random-seed-in
-        (setq *npc-behavior-random-seed* (sb-ext:seed-random-state npc-behavior-random-seed-in))
-        (setq *npc-behavior-random-seed* (sb-ext:seed-random-state (get-universal-time)))))
+      (let ((npc-behavior-random-seed-in (getf config-obj-in :npc-behavior-random-seed)))
+        ;; SBCL locked
+        (if npc-behavior-random-seed-in
+          (setq *npc-behavior-random-seed* (sb-ext:seed-random-state npc-behavior-random-seed-in))
+          (setq *npc-behavior-random-seed* (sb-ext:seed-random-state (get-universal-time)))))
 
-    (let ((config-teams (getf config-obj-in :teams)))
-      (unless config-teams
-        (return-from init-teams (values :missing-required-key "Missing `:teams` in config file")))
+      (setq +MAP_TERRAIN_TYPE+ (getf config-obj-in :map-terrain-type))
+      (setq +MAP_TERRAIN_SEED+ (or (getf config-obj-in :map-terrain-seed)
+                                   0))
+      (setq +MAP_TERRAIN_SCALE+ (or (getf config-obj-in :map-terrain-scale)
+                                    1.0d0))
 
-      (setq *teams* (make-array (length config-teams) :element-type '(or null team) :initial-element nil))
+      (let ((config-teams (getf config-obj-in :teams)))
+        (unless config-teams
+          (return-from load-config (values :missing-required-key "Missing `:teams` in config file")))
 
-      (loop for cur-config-team in config-teams
-            for i from 0 do
-        (let ((config-color-triple (getf cur-config-team :color))
-              (config-spawn-center (getf cur-config-team :spawn-center))
-              (config-spawn-radius (getf cur-config-team :spawn-radius))
-              (config-team-count (getf cur-config-team :count))
-              (config-built-in-settings (getf cur-config-team :built-in-settings)))
-          (unless config-color-triple
-            (return-from init-teams (values :missing-required-key "No `:teams` > `:color` in config file")))
-          (unless config-spawn-center
-            (return-from init-teams (values :missing-required-key "No `:teams` > `:spawn-center` in config file")))
-          (unless config-spawn-radius
-            (return-from init-teams (values :missing-required-key "No `:teams` > `:spawn-radius` in config file")))
-          (unless config-team-count
-            (return-from init-teams (values :missing-required-key "No `:teams` > `:count` in config file")))
+        (setq *teams* (make-array (length config-teams) :element-type '(or null team) :initial-element nil))
 
-          (let ((red-in (getf config-color-triple :r))
-                (green-in (getf config-color-triple :g))
-                (blue-in (getf config-color-triple :b))
-                (spawn-center-x (getf config-spawn-center :x))
-                (spawn-center-y (getf config-spawn-center :y))
-                (low-health-thres-in (and config-built-in-settings
-                                          (getf config-built-in-settings :low-health-thres)))
-                (heal-min-diff-in (and config-built-in-settings
-                                       (getf config-built-in-settings :heal-min-diff)))
-                (aggression-balance-in (and config-built-in-settings
-                                            (getf config-built-in-settings :aggression-balance)))
-                (self-preserve-chance-in (and config-built-in-settings
-                                              (getf config-built-in-settings :self-preserve-chance)))
-                (wander-override-chance-in (and config-built-in-settings
-                                                (getf config-built-in-settings :wander-override-chance))))
-            (unless red-in
-              (return-from init-teams (values :missing-required-key "No `:teams` > `:color` > `:r` in config file")))
-            (unless blue-in
-              (return-from init-teams (values :missing-required-key "No `:teams` > `:color` > `:b` in config file")))
-            (unless green-in
-              (return-from init-teams (values :missing-required-key "No `:teams` > `:color` > `:g` in config file")))
-            (unless spawn-center-x
-              (return-from init-teams (values :missing-required-key "No `:teams` > `:spawn-center` > `:x` in config file")))
-            (unless spawn-center-y
-              (return-from init-teams (values :missing-required-key "No `:teams` > `:spawn-center` > `:y` in config file")))
+        (loop for cur-config-team in config-teams
+              for i from 0 do
+          (let ((config-color-triple (getf cur-config-team :color))
+                (config-spawn-center (getf cur-config-team :spawn-center))
+                (config-spawn-radius (getf cur-config-team :spawn-radius))
+                (config-team-count (getf cur-config-team :count))
+                (config-built-in-settings (getf cur-config-team :built-in-settings)))
+            (unless config-color-triple
+              (return-from load-config (values :missing-required-key "No `:teams` > `:color` in config file")))
+            (unless config-spawn-center
+              (return-from load-config (values :missing-required-key "No `:teams` > `:spawn-center` in config file")))
+            (unless config-spawn-radius
+              (return-from load-config (values :missing-required-key "No `:teams` > `:spawn-radius` in config file")))
+            (unless config-team-count
+              (return-from load-config (values :missing-required-key "No `:teams` > `:count` in config file")))
 
-            (multiple-value-bind (r-default g-default b-default)
-                (color-255-to-1000 red-in green-in blue-in)
-              (multiple-value-bind (r-reddish g-reddish b-reddish)
-                  (color-reddish r-default g-default b-default)
-                (multiple-value-bind (r-greenish g-greenish b-greenish)
-                    (color-greenish r-default g-default b-default)
-                  (let ((team-default-color-id (--init-color r-default g-default b-default))
-                        (team-reddish-color-id (--init-color r-reddish g-reddish b-reddish))
-                        (team-greenish-color-id (--init-color r-greenish g-greenish b-greenish)))
-                    (setf (aref *teams* i)
-                          (make-team :color-default (--init-color-pair charms/ll:COLOR_BLACK team-default-color-id)
-                                     :color-hurting (--init-color-pair charms/ll:COLOR_BLACK team-reddish-color-id)
-                                     :color-healing (--init-color-pair charms/ll:COLOR_BLACK team-greenish-color-id)
-                                     :spawn-center (cons spawn-center-x spawn-center-y)
-                                     :spawn-radius config-spawn-radius
-                                     :low-health-thres (or low-health-thres-in
-                                                           +DEFAULT_TEAM_LOW_HEALTH_THRES+)
-                                     :heal-min-diff (or heal-min-diff-in
-                                                        +DEFAULT_NPC_HEAL_MIN_DIFF+)
-                                     :aggression-balance (or aggression-balance-in
-                                                             +DEFAULT_NPC_AGGRESSION_BALANCE+)
-                                     :self-preserve-chance self-preserve-chance-in
-                                     :wander-override-chance wander-override-chance-in
-                                     :count config-team-count)))))))))))
-    (error (error-in)
-      (return-from init-teams (values :misc-error (format nil "Error occurred: ~A" error-in)))))
-  (values t "")
-)
+            (let ((red-in (getf config-color-triple :r))
+                  (green-in (getf config-color-triple :g))
+                  (blue-in (getf config-color-triple :b))
+                  (spawn-center-x (getf config-spawn-center :x))
+                  (spawn-center-y (getf config-spawn-center :y))
+                  (low-health-thres-in (and config-built-in-settings
+                                            (getf config-built-in-settings :low-health-thres)))
+                  (heal-min-diff-in (and config-built-in-settings
+                                         (getf config-built-in-settings :heal-min-diff)))
+                  (aggression-balance-in (and config-built-in-settings
+                                              (getf config-built-in-settings :aggression-balance)))
+                  (self-preserve-chance-in (and config-built-in-settings
+                                                (getf config-built-in-settings :self-preserve-chance)))
+                  (wander-override-chance-in (and config-built-in-settings
+                                                  (getf config-built-in-settings :wander-override-chance))))
+              (unless red-in
+                (return-from load-config (values :missing-required-key "No `:teams` > `:color` > `:r` in config file")))
+              (unless blue-in
+                (return-from load-config (values :missing-required-key "No `:teams` > `:color` > `:b` in config file")))
+              (unless green-in
+                (return-from load-config (values :missing-required-key "No `:teams` > `:color` > `:g` in config file")))
+              (unless spawn-center-x
+                (return-from load-config (values :missing-required-key "No `:teams` > `:spawn-center` > `:x` in config file")))
+              (unless spawn-center-y
+                (return-from load-config (values :missing-required-key "No `:teams` > `:spawn-center` > `:y` in config file")))
 
-(defun load-config ()
-  (let ((config-obj (parse-data-file +CONFIG_FILE_PATH+)))
-    (init-teams config-obj))
+              (multiple-value-bind (r-default g-default b-default)
+                  (color-255-to-1000 red-in green-in blue-in)
+                (multiple-value-bind (r-reddish g-reddish b-reddish)
+                    (color-reddish r-default g-default b-default)
+                  (multiple-value-bind (r-greenish g-greenish b-greenish)
+                      (color-greenish r-default g-default b-default)
+                    (let ((team-default-color-id (--init-color r-default g-default b-default))
+                          (team-reddish-color-id (--init-color r-reddish g-reddish b-reddish))
+                          (team-greenish-color-id (--init-color r-greenish g-greenish b-greenish)))
+                      (setf (aref *teams* i)
+                            (make-team :color-default (--init-color-pair charms/ll:COLOR_BLACK team-default-color-id)
+                                       :color-hurting (--init-color-pair charms/ll:COLOR_BLACK team-reddish-color-id)
+                                       :color-healing (--init-color-pair charms/ll:COLOR_BLACK team-greenish-color-id)
+                                       :spawn-center (cons spawn-center-x spawn-center-y)
+                                       :spawn-radius config-spawn-radius
+                                       :low-health-thres (or low-health-thres-in
+                                                             +DEFAULT_TEAM_LOW_HEALTH_THRES+)
+                                       :heal-min-diff (or heal-min-diff-in
+                                                          +DEFAULT_NPC_HEAL_MIN_DIFF+)
+                                       :aggression-balance (or aggression-balance-in
+                                                               +DEFAULT_NPC_AGGRESSION_BALANCE+)
+                                       :self-preserve-chance self-preserve-chance-in
+                                       :wander-override-chance wander-override-chance-in
+                                       :count config-team-count)))))))))))
+      (error (error-in)
+        (return-from load-config (values :misc-error (format nil "Error occurred: ~A" error-in)))))
+    (values t ""))
 )
 
 ;; (defparameter +MAP_WIDTH+ 512)
@@ -373,7 +379,7 @@
 ;; (defparameter +CHUNKS_PER_COL+ (ceiling +MAP_HEIGHT+ +CHUNK_SIZE+))
 (defparameter +MAP_SPAWN_RADIUS+ 10)
   ;; (defparameter +OTHERS_SPAWN_MAX_INIT_RADIUS+ 5)
-(defparameter +SPAWN_MAX_TRY_RADIUS+ 10)
+;; (defparameter +SPAWN_MAX_TRY_RADIUS+ 20)
 ;; (defparameter +FLOOR_DEFAULT_CHAR_CODE+ (char-code #\Space))
 ;; (defparameter +WALL_DEFAULT_CHAR_CODE+ (char-code #\Space))
 (defparameter +ENTITIES_TICK_DELTA_TIME+ (* 1 internal-time-units-per-second))
@@ -421,6 +427,8 @@
 
             (init-base-colors)
 
+            (load-config)
+
             (handler-case
               (let* ((main-window charms:*standard-window*)
                      (main-window-ptr (charms::window-pointer main-window))
@@ -430,14 +438,9 @@
                      (last-win-width 0)
                      (last-win-height 0)
                      (map-pad (charms/ll:newpad +MAP_WIDTH+ +MAP_HEIGHT+))
-                     ;; (game-state-instance (make-game-state :map-wall-data (generate-map-wall-data +MAP_WIDTH+ +MAP_HEIGHT+)
-                     ;;                                       :map-entity-data (make-array (list +MAP_HEIGHT+ +MAP_WIDTH+)
-                     ;;                                                                    :element-type 'entity-id
-                     ;;                                                                    :initial-element 0)))
-                     (game-state-instance (make-game-state :map-wall-data (generate-map-wall-data +MAP_WIDTH+ +MAP_HEIGHT+)
+                     (game-state-instance (make-game-state :map-wall-data (generate-map-wall-data +MAP_WIDTH+ +MAP_HEIGHT+ +MAP_TERRAIN_TYPE+ +MAP_TERRAIN_SEED+ +MAP_TERRAIN_SCALE+)
                                                            :map-chunks (create-chunks +CHUNKS_PER_COL+ +CHUNKS_PER_ROW+ +CHUNK_AREA+)))
                      (first-frame-p t))
-                (load-config)
 
                 ;; populate `map-pad` according to game state
                 (loop for x from 0 below +MAP_WIDTH+ do
@@ -823,39 +826,24 @@
           t))
 )
 
-;; returns a 2d bit array
-(defun generate-map-wall-data (width-in height-in)
-  (let ((ret-arr (make-array (list height-in width-in)
-                             :element-type 'bit
-                             :initial-element 0)))
-    (loop for x from 0 below width-in do
-      (loop for y from 0 below height-in do
-        (when (zerop (random (1+ x)))
-          (setf (sbit ret-arr y x)
-                1))))
-    ret-arr)
-)
-
 ;; --------------------------------------------------------------------------------------------------------------------
 
 (defun on-first-frame (map-pad-in game-state-in
                        viewport-width-in viewport-height-in)
-  (let ((player-spawn-map-x (car *player-spawn-center*))
-        (player-spawn-map-y (cdr *player-spawn-center*)))
+  (let ((player-spawn-map-x (car +PLAYER_SPAWN_CENTER+))
+        (player-spawn-map-y (cdr +PLAYER_SPAWN_CENTER+)))
 
     ;; (clear-spawn-area map-pad-in game-state-in player-spawn-map-x player-spawn-map-y)
 
-    (when *player-spawn-p*
+    (when +PLAYER_SPAWN_P+
       (multiple-value-bind (cur-spawn-map-x cur-spawn-map-y)
-          (get-next-available-pos (game-state-map-wall-data game-state-in) player-spawn-map-x player-spawn-map-y +SPAWN_MAX_TRY_RADIUS+)
-        (if cur-spawn-map-x
+          (get-next-available-pos (game-state-map-wall-data game-state-in) (game-state-map-chunks game-state-in)
+                                  player-spawn-map-x player-spawn-map-y
+                                  +MAP_WIDTH+)
+        (when cur-spawn-map-x
           (spawn-player map-pad-in game-state-in
                         cur-spawn-map-x
                         cur-spawn-map-y
-                        *player-team-id*)
-          (spawn-player map-pad-in game-state-in
-                        player-spawn-map-x
-                        player-spawn-map-y
                         *player-team-id*))))
 
     ;; spawn NPCs
@@ -871,15 +859,13 @@
                 (entity-spawn-map-y (+ cur-spawn-center-y (- (random (1+ (* 2 cur-spawn-radius)))
                                                           cur-spawn-radius))))
             (multiple-value-bind (cur-spawn-map-x cur-spawn-map-y)
-                (get-next-available-pos (game-state-map-wall-data game-state-in) entity-spawn-map-x entity-spawn-map-y +SPAWN_MAX_TRY_RADIUS+)
-              (if cur-spawn-map-x
+                (get-next-available-pos (game-state-map-wall-data game-state-in) (game-state-map-chunks game-state-in)
+                                        entity-spawn-map-x entity-spawn-map-y
+                                        +MAP_WIDTH+)
+              (when cur-spawn-map-x
                 (spawn-entity map-pad-in game-state-in
                               cur-spawn-map-x
                               cur-spawn-map-y
-                              i)
-                (spawn-entity map-pad-in game-state-in
-                              cur-spawn-center-x
-                              cur-spawn-center-y
                               i))))))))
 )
 

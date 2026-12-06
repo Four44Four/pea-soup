@@ -11,6 +11,14 @@
 ;;     - Seed integer for NPC random behavior decision making
 ;;     - If `nil`:
 ;;        - A new random seed is generated from the load-time timestamp on every loading
+;;  - `:map-terrain-type` (optional, defaults to `nil`)
+;;        - String mode that can be "perlin", "tunnels", "maze"
+;;        - If `nil`:
+;;           - No terrain will be generated
+;;  - `:map-terrain-scale` (optional, defaults to `1.0`)
+;;        - Float to shrink map terrain (higher -> smaller)
+;;  - `:map-terrain-seed` (optional, defaults to `0`)
+;;     - Seed integer for map terrain generation
 ;;  - `:teams`
 ;;     - List of objects of the following properties
 ;;        - `:color`
@@ -52,12 +60,15 @@
 ;;                 - Does not affect an entity's decision if an ally or enemy is directly adjacent already
 ;;              - If `nil`:
 ;;                 - Will never wander instead of moving towards and ally or enemy
-(:config-version 5
+(:config-version 6
  :has-player nil
  :player-team 0
  :player-spawn-center (:x 20 :y 30)
  :tick-seconds-delay 0.25
  :npc-behavior-random-seed 1
+ :map-terrain-type "tunnels"
+ :map-terrain-seed 67
+ :map-terrain-scale 4.0
  :teams ( ;; 0
           (:color (:r 255 :g 100 :b 100)
            :spawn-center (:x 40 :y 20)
@@ -81,3 +92,5 @@
              ;; :self-preserve-chance 0.5
              :wander-override-chance 0.1))
         ))
+;; TODO: switch from using hashtable to store entities to using a flat array
+;; TODO: add precise entity spawning coordinates instead of having `:spawn-radius` and `:count`
