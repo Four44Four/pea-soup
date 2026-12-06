@@ -197,15 +197,16 @@
   color-default
   color-hurting
   color-healing
-  spawn-center
-  spawn-radius
-  spawn-location-seed
+  spawn-locations
+  random-spawn-center
+  random-spawn-radius
+  random-spawn-location-seed
+  random-count
   low-health-thres
   heal-min-diff
   aggression-balance
   self-preserve-chance
-  wander-override-chance
-  count)
+  wander-override-chance)
 ;; [<team>] or `nil` (if before initialization)
 (defvar *teams* nil)
 (defvar *player-team-id* 0)
@@ -220,7 +221,7 @@
 (defvar +MAP_TERRAIN_SEED+ nil)
 (defvar +MAP_TERRAIN_SCALE+ nil)
 
-(defvar +CONFIG_VERSION+ 6)
+(defvar +CONFIG_VERSION+ 7)
 
 ;; returns `(values :config-ver-mismatch <mismatch-string>)` if the `:config-version` from `config-obj-in` does not match `+CONFIG_VERSION+`
 ;;      or `(values :missing-required-key <missing-key-string>)` if a required key is missing
@@ -282,25 +283,24 @@
         (loop for cur-config-team in config-teams
               for i from 0 do
           (let ((config-color-triple (getf cur-config-team :color))
-                (config-spawn-center (getf cur-config-team :spawn-center))
-                (config-spawn-radius (getf cur-config-team :spawn-radius))
-                (config-team-count (getf cur-config-team :count))
-                (config-built-in-settings (getf cur-config-team :built-in-settings))
-                (config-spawn-location-random-seed (getf cur-config-team :spawn-location-random-seed)))
+                (config-spawn-locations (getf cur-config-team :spawn-locations))
+                (config-random-spawn-location-seed (getf cur-config-team :random-spawn-location-seed))
+                (config-random-spawn-center (getf cur-config-team :random-spawn-center))
+                (config-random-spawn-radius (getf cur-config-team :random-spawn-radius))
+                (config-random-count (getf cur-config-team :random-count))
+                (config-built-in-settings (getf cur-config-team :built-in-settings)))
             (unless config-color-triple
               (return-from load-config (values :missing-required-key "No `:teams` > `:color` in config file")))
-            (unless config-spawn-center
-              (return-from load-config (values :missing-required-key "No `:teams` > `:spawn-center` in config file")))
-            (unless config-spawn-radius
-              (return-from load-config (values :missing-required-key "No `:teams` > `:spawn-radius` in config file")))
-            (unless config-team-count
-              (return-from load-config (values :missing-required-key "No `:teams` > `:count` in config file")))
 
             (let ((red-in (getf config-color-triple :r))
                   (green-in (getf config-color-triple :g))
                   (blue-in (getf config-color-triple :b))
-                  (spawn-center-x (getf config-spawn-center :x))
-                  (spawn-center-y (getf config-spawn-center :y))
+                  (random-spawn-center-x (if config-random-spawn-center
+                                           (getf config-random-spawn-center :x)
+                                           0))
+                  (random-spawn-center-y (if config-random-spawn-center
+                                           (getf config-random-spawn-center :y)
+                                           0))
                   (low-health-thres-in (and config-built-in-settings
                                             (getf config-built-in-settings :low-health-thres)))
                   (heal-min-diff-in (and config-built-in-settings
@@ -317,10 +317,10 @@
                 (return-from load-config (values :missing-required-key "No `:teams` > `:color` > `:b` in config file")))
               (unless green-in
                 (return-from load-config (values :missing-required-key "No `:teams` > `:color` > `:g` in config file")))
-              (unless spawn-center-x
-                (return-from load-config (values :missing-required-key "No `:teams` > `:spawn-center` > `:x` in config file")))
-              (unless spawn-center-y
-                (return-from load-config (values :missing-required-key "No `:teams` > `:spawn-center` > `:y` in config file")))
+              (unless random-spawn-center-x
+                (return-from load-config (values :missing-required-key "No `:teams` > `:random-spawn-center` > `:x` in config file")))
+              (unless random-spawn-center-y
+                (return-from load-config (values :missing-required-key "No `:teams` > `:random-spawn-center` > `:y` in config file")))
 
               (multiple-value-bind (r-default g-default b-default)
                   (color-255-to-1000 red-in green-in blue-in)
@@ -335,10 +335,27 @@
                             (make-team :color-default (--init-color-pair charms/ll:COLOR_BLACK team-default-color-id)
                                        :color-hurting (--init-color-pair charms/ll:COLOR_BLACK team-reddish-color-id)
                                        :color-healing (--init-color-pair charms/ll:COLOR_BLACK team-greenish-color-id)
-                                       :spawn-center (cons spawn-center-x spawn-center-y)
-                                       :spawn-radius config-spawn-radius
-                                       :spawn-location-seed (sb-ext:seed-random-state (or config-spawn-location-random-seed
-                                                                                          0))
+                                       :spawn-locations (and config-spawn-locations
+                                                             (let ((ret-arr (make-array (* 2 (length config-spawn-locations)) :element-type 'fixnum)))
+                                                               (loop for cur-point in config-spawn-locations
+                                                                     for i from 0 by 2
+                                                                     for cur-x = (getf cur-point :x)
+                                                                     for cur-y = (getf cur-point :y) do
+                                                                 (progn
+                                                                   (unless cur-x
+                                                                     (return-from load-config (values :missing-required-key "No `:teams` > `:spawn-locations` > `:x` in config file")))
+                                                                   (unless cur-y
+                                                                     (return-from load-config (values :missing-required-key "No `:teams` > `:spawn-locations` > `:y` in config file")))
+                                                                   (setf (aref ret-arr i) cur-x
+                                                                         (aref ret-arr (1+ i)) cur-y)))
+                                                               ret-arr))
+                                       :random-spawn-location-seed (sb-ext:seed-random-state (or config-random-spawn-location-seed
+                                                                                              0))
+                                       :random-spawn-center (cons random-spawn-center-x random-spawn-center-y)
+                                       :random-spawn-radius (or config-random-spawn-radius
+                                                                10)
+                                       :random-count (or config-random-count
+                                                         5)
                                        :low-health-thres (or low-health-thres-in
                                                              +DEFAULT_TEAM_LOW_HEALTH_THRES+)
                                        :heal-min-diff (or heal-min-diff-in
@@ -346,8 +363,7 @@
                                        :aggression-balance (or aggression-balance-in
                                                                +DEFAULT_NPC_AGGRESSION_BALANCE+)
                                        :self-preserve-chance self-preserve-chance-in
-                                       :wander-override-chance wander-override-chance-in
-                                       :count config-team-count)))))))))))
+                                       :wander-override-chance wander-override-chance-in)))))))))))
       (error (error-in)
         (return-from load-config (values :misc-error (format nil "Error occurred: ~A" error-in)))))
     (values t ""))
@@ -817,7 +833,9 @@
 (defun on-first-frame (map-pad-in game-state-in
                        viewport-width-in viewport-height-in)
   (let ((player-spawn-map-x (car +PLAYER_SPAWN_CENTER+))
-        (player-spawn-map-y (cdr +PLAYER_SPAWN_CENTER+)))
+        (player-spawn-map-y (cdr +PLAYER_SPAWN_CENTER+))
+        (map-wall-data-in (game-state-map-wall-data game-state-in))
+        (map-chunks-in (game-state-map-chunks game-state-in)))
 
     ;; (clear-spawn-area map-pad-in game-state-in player-spawn-map-x player-spawn-map-y)
 
@@ -835,25 +853,40 @@
     ;; spawn NPCs
     (loop for cur-team across *teams*
           for i from 0 do
-      (let* ((cur-spawn-radius (team-spawn-radius cur-team))
-             (cur-spawn-center (team-spawn-center cur-team))
-             (cur-spawn-center-x (car cur-spawn-center))
-             (cur-spawn-center-y (cdr cur-spawn-center))
-             (cur-spawn-location-seed (team-spawn-location-seed cur-team)))
-        (dotimes (j (team-count cur-team))
-          (let ((entity-spawn-map-x (+ cur-spawn-center-x (- (random (1+ (* 2 cur-spawn-radius)) cur-spawn-location-seed)
-                                                              cur-spawn-radius)))
-                (entity-spawn-map-y (+ cur-spawn-center-y (- (random (1+ (* 2 cur-spawn-radius)) cur-spawn-location-seed)
-                                                             cur-spawn-radius))))
+      (let ((cur-spawn-locations (team-spawn-locations cur-team)))
+        (if cur-spawn-locations
+          ;; specified discrete spawn locations from config
+          (loop for j from 0 below (length cur-spawn-locations) by 2 do
             (multiple-value-bind (cur-spawn-map-x cur-spawn-map-y)
-                (get-next-available-pos (game-state-map-wall-data game-state-in) (game-state-map-chunks game-state-in)
-                                        entity-spawn-map-x entity-spawn-map-y
+                (get-next-available-pos map-wall-data-in map-chunks-in
+                                        (aref cur-spawn-locations j)
+                                        (aref cur-spawn-locations (1+ j))
                                         +MAP_WIDTH+)
               (when cur-spawn-map-x
                 (spawn-entity map-pad-in game-state-in
                               cur-spawn-map-x
                               cur-spawn-map-y
-                              i))))))))
+                              i))))
+          ;; no discrete spawn locations from config: random spawn in a radius at a center
+          (let* ((cur-random-spawn-radius (team-random-spawn-radius cur-team))
+                 (cur-random-spawn-center (team-random-spawn-center cur-team))
+                 (cur-random-spawn-center-x (car cur-random-spawn-center))
+                 (cur-random-spawn-center-y (cdr cur-random-spawn-center))
+                 (cur-random-spawn-location-seed (team-random-spawn-location-seed cur-team)))
+            (dotimes (j (team-random-count cur-team))
+              (let ((entity-spawn-map-x (+ cur-random-spawn-center-x (- (random (1+ (* 2 cur-random-spawn-radius)) cur-random-spawn-location-seed)
+                                                                        cur-random-spawn-radius)))
+                    (entity-spawn-map-y (+ cur-random-spawn-center-y (- (random (1+ (* 2 cur-random-spawn-radius)) cur-random-spawn-location-seed)
+                                                                        cur-random-spawn-radius))))
+                (multiple-value-bind (cur-spawn-map-x cur-spawn-map-y)
+                    (get-next-available-pos map-wall-data-in map-chunks-in
+                                            entity-spawn-map-x entity-spawn-map-y
+                                            +MAP_WIDTH+)
+                  (when cur-spawn-map-x
+                    (spawn-entity map-pad-in game-state-in
+                                  cur-spawn-map-x
+                                  cur-spawn-map-y
+                                  i))))))))))
 )
 
 ;; creates a new entity and renders it on `map-pad-in` at `map-x-in` `map-y-in` with `team-id-in`

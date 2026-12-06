@@ -23,16 +23,24 @@
 ;;     - List of objects of the following properties
 ;;        - `:color`
 ;;           - Color as object with keys `:r`, `:g`, `:b` with 0-255 integer values
-;;        - `:spawn-center`
+;;        - `:spawn-locations` (optional, defaults to `nil`)
+;;           - List of location pairs (each location pair is an object with keys `:x`, `:y` with >=0 integer values)
+;;           - If there are any duplicate location pairs:
+;;              - The duplicates will search for a suitable open area to spawn in instead
+;;        - `:random-spawn-location-seed` (optional, defaults to `0`)
+;;           - ONLY TAKES EFFECT IF `:spawn-locations` IS `nil`
+;;           - Seed integer for random radius spawning locations
+;;        - `:random-spawn-center` (optional, defaults to `(:x 0 :y 0)`)
+;;           - ONLY TAKES EFFECT IF `:spawn-locations` IS `nil`
 ;;           - Center coordinate as object with keys `:x`, `:y` with >=0 integer values
-;;        - `:spawn-radius`
+;;        - `:random-spawn-radius` (optional, defaults to `10`)
+;;           - ONLY TAKES EFFECT IF `:spawn-locations` IS `nil`
 ;;           - Team spawn radius spread as integer
-;;        - `:count`
+;;        - `:random-count` (optional, defaults to `5`)
+;;           - ONLY TAKES EFFECT IF `:spawn-locations` IS `nil`
 ;;           - Team NPC entity count as as integer
 ;;        - `:ai-mode`
 ;;           - String mode that can be `"model"` or `"built-in"`
-;;        - `:spawn-location-random-seed` (optional, defaults to `0`)
-;;           - Seed integer for random radius spawning locations
 ;;        - `:built-in-settings` (optional, defaults to `nil`)
 ;;           - List of built-in configuration settings as object
 ;;              - `:heal-min-diff` (optional, defaults to `22`)
@@ -62,7 +70,7 @@
 ;;                 - Does not affect an entity's decision if an ally or enemy is directly adjacent already
 ;;              - If `nil`:
 ;;                 - Will never wander instead of moving towards and ally or enemy
-(:config-version 6
+(:config-version 7
  :has-player nil
  :player-team 0
  :player-spawn-center (:x 20 :y 30)
@@ -73,11 +81,23 @@
  :map-terrain-scale 4.0
  :teams ( ;; 0
           (:color (:r 255 :g 100 :b 100)
-           :spawn-center (:x 40 :y 20)
-           :spawn-radius 10
-           :count 10
+
+           :spawn-locations ((:x 40 :y 20)
+                             (:x 40 :y 21)
+                             (:x 40 :y 22)
+                             (:x 40 :y 23)
+                             (:x 40 :y 24)
+                             (:x 41 :y 20)
+                             (:x 41 :y 21)
+                             (:x 41 :y 22)
+                             (:x 41 :y 23)
+                             (:x 41 :y 24))
+           ;; :random-spawn-location-seed 420
+           ;; :random-spawn-center (:x 40 :y 20)
+           ;; :random-spawn-radius 10
+           ;; :random-count 10
+
            :ai-mode "built-in"
-           :spawn-location-random-seed 420
 
            :built-in-settings (
              ;; :heal-min-diff 5
@@ -86,14 +106,15 @@
              :wander-override-chance 0.25))
           ;; 1
           (:color (:r 100 :g 100 :b 255)
-           :spawn-center (:x 20 :y 20)
-           :spawn-radius 10
-           :count 10
+
+           :random-spawn-location-seed 419
+           :random-spawn-center (:x 20 :y 20)
+           :random-spawn-radius 10
+           :random-count 10
+
            :ai-mode "built-in"
-           :spawn-location-random-seed 419
 
            :built-in-settings (
              ;; :self-preserve-chance 0.5
              :wander-override-chance 0.1))
         ))
-;; TODO: add precise entity spawning coordinates instead of having `:spawn-radius` and `:count`
