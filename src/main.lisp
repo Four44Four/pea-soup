@@ -223,8 +223,9 @@
 (defvar *teams* nil)
 (defvar *player-team-id* 0)
 (defvar *tick-seconds-delay* 1.0d0)
+(defvar *player-spawn-p* nil)
 
-(defvar +CONFIG_VERSION+ 1)
+(defvar +CONFIG_VERSION+ 2)
 
 ;; returns `(values :config-ver-mismatch <mismatch-string>)` if the `:config-version` from `config-obj-in` does not match `+CONFIG_VERSION+`
 ;;      or `(values :missing-required-key <missing-key-string>)` if a required key is missing
@@ -240,7 +241,9 @@
                                         (format nil "Required config version is `~A`, found config version `~A` in file (read documentation on changes)"
                                                     +CONFIG_VERSION+ config-version-in)))))
 
-    (setq *player-team-id* (getf config-obj-in :self-team))
+    (setq *player-spawn-p* (getf config-obj-in :has-player))
+
+    (setq *player-team-id* (getf config-obj-in :player-team))
     (unless *player-team-id*
       (setq *player-team-id* 0))
 
@@ -269,6 +272,7 @@
             (return-from init-teams (values :missing-required-key "No `:teams` > `:spawn-radius` in config file")))
           (unless config-team-count
             (return-from init-teams (values :missing-required-key "No `:teams` > `:count` in config file")))
+
           (let ((red-in (getf config-color-triple :r))
                 (green-in (getf config-color-triple :g))
                 (blue-in (getf config-color-triple :b))
@@ -443,25 +447,26 @@
                             (run-or-update-async-timers)
 
                             ;; drain queued input
-                            (loop for cur-char = (funcall get-next-char-fn)
-                                  while cur-char do
-                                    (handle-input-chars cur-char get-next-char-fn game-state-instance
-                                                        ;; (1- (- +MAP_WIDTH+ viewport-width))
-                                                        ;; (1- (- +MAP_HEIGHT+ viewport-height))
-                                                        map-pad))
-                            ;; (let ((c (charms/ll:wgetch main-window-ptr)))
-                            ;;   (unless (= -1 c)
-                            ;;     (print-to-log-file "~& >> ~A~%" c)))
+                            (let ((max-cam-map-x (1- (- +MAP_WIDTH+ viewport-width)))
+                                  (max-cam-map-y (1- (- +MAP_HEIGHT+ viewport-height))))
+                              (loop for cur-char = (funcall get-next-char-fn)
+                                    while cur-char do
+                                      (handle-input-chars cur-char get-next-char-fn game-state-instance
+                                                          max-cam-map-x max-cam-map-y
+                                                          map-pad))
+                              ;; (let ((c (charms/ll:wgetch main-window-ptr)))
+                              ;;   (unless (= -1 c)
+                              ;;     (print-to-log-file "~& >> ~A~%" c)))
 
-                            (let ((player (game-state-player-entity game-state-instance)))
-                              (when (and player
-                                         (or first-frame-p resized-p (game-state-moved-p game-state-instance)))
-                                (setf (game-state-cur-x game-state-instance) (clamp (- (entity-map-x player) (ash viewport-width -1))
-                                                                               0
-                                                                               (1- (- +MAP_WIDTH+ viewport-width)))
-                                      (game-state-cur-y game-state-instance) (clamp (- (entity-map-y player) (ash viewport-height -1))
-                                                                               0
-                                                                               (1- (- +MAP_HEIGHT+ viewport-height))))))
+                              (let ((player (game-state-player-entity game-state-instance)))
+                                (when (and player
+                                           (or first-frame-p resized-p (game-state-moved-p game-state-instance)))
+                                  (setf (game-state-cur-x game-state-instance) (clamp (- (entity-map-x player) (ash viewport-width -1))
+                                                                                 0
+                                                                                 max-cam-map-x)
+                                        (game-state-cur-y game-state-instance) (clamp (- (entity-map-y player) (ash viewport-height -1))
+                                                                                 0
+                                                                                 max-cam-map-y)))))
 
                             (when resized-p
                               ;(charms:clear-window main-window)
@@ -567,39 +572,55 @@
 
 ;; `get-next-char-fn` is a zero arg function that returns the next character in the input stream or `nil` if it has ended
 (defun handle-input-chars (first-input-char-in get-next-char-fn game-state-in
-                           ;; max-cam-map-x max-cam-map-y
+                           max-cam-map-x max-cam-map-y
                            map-pad-in)
   (case (interpret-chars-input first-input-char-in get-next-char-fn)
     (:exit
       (sdl2:push-event :quit))
     (:move-player-up
       (let ((player-entity (game-state-player-entity game-state-in)))
-        (when (and player-entity
-                   (move-entity game-state-in map-pad-in player-entity
-                                (entity-map-x player-entity) (1- (entity-map-y player-entity))))
-          (setf (game-state-moved-p game-state-in)
-                t))))
+        (if player-entity
+          (move-entity game-state-in map-pad-in player-entity
+                       (entity-map-x player-entity) (1- (entity-map-y player-entity)))
+          (setf (game-state-cur-x game-state-in) (game-state-cur-x game-state-in)
+                (game-state-cur-y game-state-in) (clamp (1- (game-state-cur-y game-state-in))
+                                                 0
+                                                 max-cam-map-y)))
+        (setf (game-state-moved-p game-state-in)
+               t)))
     (:move-player-down
       (let ((player-entity (game-state-player-entity game-state-in)))
-        (when (and player-entity
-                   (move-entity game-state-in map-pad-in player-entity
-                                (entity-map-x player-entity) (1+ (entity-map-y player-entity))))
-          (setf (game-state-moved-p game-state-in)
-                t))))
+        (if player-entity
+          (move-entity game-state-in map-pad-in player-entity
+                       (entity-map-x player-entity) (1+ (entity-map-y player-entity)))
+          (setf (game-state-cur-x game-state-in) (game-state-cur-x game-state-in)
+                (game-state-cur-y game-state-in) (clamp (1+ (game-state-cur-y game-state-in))
+                                                 0
+                                                 max-cam-map-y)))
+        (setf (game-state-moved-p game-state-in)
+              t)))
     (:move-player-left
       (let ((player-entity (game-state-player-entity game-state-in)))
-        (when (and player-entity
-                   (move-entity game-state-in map-pad-in player-entity
-                                (1- (entity-map-x player-entity))  (entity-map-y player-entity)))
-          (setf (game-state-moved-p game-state-in)
-                t))))
+        (if player-entity
+          (move-entity game-state-in map-pad-in player-entity
+                       (1- (entity-map-x player-entity))  (entity-map-y player-entity))
+          (setf (game-state-cur-x game-state-in) (clamp (1- (game-state-cur-x game-state-in))
+                                                 0
+                                                 max-cam-map-x)
+                (game-state-cur-y game-state-in) (game-state-cur-y game-state-in)))
+        (setf (game-state-moved-p game-state-in)
+              t)))
     (:move-player-right
       (let ((player-entity (game-state-player-entity game-state-in)))
-        (when (and player-entity
-                   (move-entity game-state-in map-pad-in player-entity
-                                (1+ (entity-map-x player-entity)) (entity-map-y player-entity)))
-          (setf (game-state-moved-p game-state-in)
-                t))))
+        (if player-entity
+          (move-entity game-state-in map-pad-in player-entity
+                       (1+ (entity-map-x player-entity)) (entity-map-y player-entity))
+          (setf (game-state-cur-x game-state-in) (clamp (1+ (game-state-cur-x game-state-in))
+                                                 0
+                                                 max-cam-map-x)
+                (game-state-cur-y game-state-in) (game-state-cur-y game-state-in)))
+        (setf (game-state-moved-p game-state-in)
+              t)))
     (:attack-up
       (let ((player-entity (game-state-player-entity game-state-in)))
         (when player-entity
@@ -778,8 +799,9 @@
 
     (clear-spawn-area map-pad-in game-state-in player-spawn-map-x player-spawn-map-y)
 
-    (spawn-player map-pad-in game-state-in player-spawn-map-x player-spawn-map-y
-                  *player-team-id*)
+    (when *player-spawn-p*
+      (spawn-player map-pad-in game-state-in player-spawn-map-x player-spawn-map-y
+                    *player-team-id*))
 
     ;; spawn NPCs
     (loop for cur-team across *teams*

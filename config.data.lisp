@@ -1,5 +1,7 @@
 ;; DEFAULT CONFIG
-;;  - `:self-team` (optional, defaults to `0`)
+;;  - `:has-player` (optional, defaults to `nil`)
+;;     - Boolean on whether there should be a controllable player or not
+;;  - `:player-team` (optional, defaults to `0`)
 ;;     - Integer tndex of `:teams` entry for your entity to be part of
 ;;  - `:tick-seconds-delay` (optional, defaults to `1.0`)
 ;;     - Seconds as float to wait between each game tick (NPC entity movements and actions)
@@ -40,8 +42,9 @@
 ;;           - Does not affect an entity's decision if an ally or enemy is directly adjacent already
 ;;        - If `nil`:
 ;;           - Will never wander instead of moving towards and ally or enemy
-(:config-version 1
- :self-team 0
+(:config-version 2
+ :has-player nil
+ :player-team 0
  :tick-seconds-delay 0.25
  :teams ( ;; 0
           (:color (:r 255 :g 100 :b 100)
