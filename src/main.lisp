@@ -227,7 +227,7 @@
 (defvar *player-spawn-p* nil)
 (defvar *player-spawn-center* nil)
 
-(defvar +CONFIG_VERSION+ 3)
+(defvar +CONFIG_VERSION+ 4)
 
 ;; returns `(values :config-ver-mismatch <mismatch-string>)` if the `:config-version` from `config-obj-in` does not match `+CONFIG_VERSION+`
 ;;      or `(values :missing-required-key <missing-key-string>)` if a required key is missing
@@ -278,7 +278,8 @@
         (let ((config-color-triple (getf cur-config-team :color))
               (config-spawn-center (getf cur-config-team :spawn-center))
               (config-spawn-radius (getf cur-config-team :spawn-radius))
-              (config-team-count (getf cur-config-team :count)))
+              (config-team-count (getf cur-config-team :count))
+              (config-built-in-settings (getf cur-config-team :built-in-settings)))
           (unless config-color-triple
             (return-from init-teams (values :missing-required-key "No `:teams` > `:color` in config file")))
           (unless config-spawn-center
@@ -292,7 +293,17 @@
                 (green-in (getf config-color-triple :g))
                 (blue-in (getf config-color-triple :b))
                 (spawn-center-x (getf config-spawn-center :x))
-                (spawn-center-y (getf config-spawn-center :y)))
+                (spawn-center-y (getf config-spawn-center :y))
+                (low-health-thres-in (and config-built-in-settings
+                                          (getf config-built-in-settings :low-health-thres)))
+                (heal-min-diff-in (and config-built-in-settings
+                                       (getf config-built-in-settings :heal-min-diff)))
+                (aggression-balance-in (and config-built-in-settings
+                                            (getf config-built-in-settings :aggression-balance)))
+                (self-preserve-chance-in (and config-built-in-settings
+                                              (getf config-built-in-settings :self-preserve-chance)))
+                (wander-override-chance-in (and config-built-in-settings
+                                                (getf config-built-in-settings :wander-override-chance))))
             (unless red-in
               (return-from init-teams (values :missing-required-key "No `:teams` > `:color` > `:r` in config file")))
             (unless blue-in
@@ -319,14 +330,14 @@
                                      :color-healing (--init-color-pair charms/ll:COLOR_BLACK team-greenish-color-id)
                                      :spawn-center (cons spawn-center-x spawn-center-y)
                                      :spawn-radius config-spawn-radius
-                                     :low-health-thres (or (getf cur-config-team :low-health-thres)
+                                     :low-health-thres (or low-health-thres-in
                                                            +DEFAULT_TEAM_LOW_HEALTH_THRES+)
-                                     :heal-min-diff (or (getf cur-config-team :heal-min-diff)
+                                     :heal-min-diff (or heal-min-diff-in
                                                         +DEFAULT_NPC_HEAL_MIN_DIFF+)
-                                     :aggression-balance (or (getf cur-config-team :aggression-balance)
+                                     :aggression-balance (or aggression-balance-in
                                                              +DEFAULT_NPC_AGGRESSION_BALANCE+)
-                                     :self-preserve-chance (getf cur-config-team :self-preserve-chance)
-                                     :wander-override-chance (getf cur-config-team :wander-override-chance)
+                                     :self-preserve-chance self-preserve-chance-in
+                                     :wander-override-chance wander-override-chance-in
                                      :count config-team-count)))))))))))
     (error (error-in)
       (return-from init-teams (values :misc-error (format nil "Error occurred: ~A" error-in)))))
