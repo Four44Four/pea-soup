@@ -15,6 +15,8 @@
 
 (deftype entity-id ()
   '(unsigned-byte 16))
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defvar +ENTITY_ID_MAX+ (compute-unsigned-byte-max 'entity-id)))
 
 (deftype entity-state ()
   `(member :neutral :hurting :healing))
@@ -165,7 +167,8 @@
                 (t
                   (error "Unknown map terrain type: ~A" type-in)))
           (setf (sbit ret-arr y x)
-                1))))
+                1))
+        ))
     ret-arr)
 )
 
@@ -263,8 +266,8 @@
         (setf (aref (map-chunk-active-tiles chunk-in) target-chunk-active-tiles-idx)
               other-flat-entity-data-idx)
         ;; synchronize the `active-tiles` index of the entity that is in `other-flat-entity-data-idx` to the new index
-        (setf (entity-chunk-active-tiles-idx (gethash (row-major-aref (map-chunk-entity-data chunk-in) other-flat-entity-data-idx)
-                                                      entities-in))
+        (setf (entity-chunk-active-tiles-idx (svref entities-in
+                                                   (row-major-aref (map-chunk-entity-data chunk-in) other-flat-entity-data-idx)))
               target-chunk-active-tiles-idx))))
 
   t
@@ -316,9 +319,9 @@
             (,unint-chunk-y ,chunk-y)
             (,unint-chunk-in (aref ,unint-map-chunks-in ,unint-chunk-y ,unint-chunk-x)))
        (loop for ,unint-i from 0 below (map-chunk-entity-count ,unint-chunk-in)
-             for ,cur-entity-sym = (gethash (row-major-aref (map-chunk-entity-data ,unint-chunk-in)
-                                                            (aref (map-chunk-active-tiles ,unint-chunk-in) ,unint-i))
-                                            ,entities-in)
+             for ,cur-entity-sym = (svref ,entities-in
+                                          (row-major-aref (map-chunk-entity-data ,unint-chunk-in)
+                                                          (aref (map-chunk-active-tiles ,unint-chunk-in) ,unint-i)))
              do ,@body-in)))
 )
 
@@ -365,16 +368,16 @@
                ;; if this current chunk is completely inside of the rect bounds:
                ;;   iterate over all entities in this chunk
                (loop for ,unint-i from 0 below (map-chunk-entity-count ,unint-cur-chunk)
-                     for ,cur-entity-sym = (gethash (row-major-aref (map-chunk-entity-data ,unint-cur-chunk)
-                                                                    (aref (map-chunk-active-tiles ,unint-cur-chunk) ,unint-i))
-                                                    ,entities-in)
+                     for ,cur-entity-sym = (svref ,entities-in
+                                                  (row-major-aref (map-chunk-entity-data ,unint-cur-chunk)
+                                                                  (aref (map-chunk-active-tiles ,unint-cur-chunk) ,unint-i)))
                      do ,@body-in)
                ;; else:
                ;;   iterate over all entities in this chunk which are specifically in the rect bounds
                (loop for ,unint-i from 0 below (map-chunk-entity-count ,unint-cur-chunk)
-                     for ,cur-entity-sym = (gethash (row-major-aref (map-chunk-entity-data ,unint-cur-chunk)
-                                                                    (aref (map-chunk-active-tiles ,unint-cur-chunk) ,unint-i))
-                                                    ,entities-in)
+                     for ,cur-entity-sym = (svref ,entities-in
+                                                  (row-major-aref (map-chunk-entity-data ,unint-cur-chunk)
+                                                                  (aref (map-chunk-active-tiles ,unint-cur-chunk) ,unint-i)))
                      when (and (>= (entity-map-x ,cur-entity-sym) ,unint-start-global-map-x)
                                (>= (entity-map-y ,cur-entity-sym) ,unint-start-global-map-y)
                                (< (entity-map-x ,cur-entity-sym) ,unint-end-global-map-x-exc)

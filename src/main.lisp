@@ -63,25 +63,6 @@
       (finish-output file-strm)))
 )
 
-(defmacro do-hash-table ((cur-key-sym-in cur-val-sym-in hash-table-in) &rest body-in)
-  (let ((unint-next-fn (gensym))
-        (unint-hash-table-in (gensym))
-        (unint-ended-p (gensym))
-        (has-declares (and (consp (car body-in))
-                           (eq 'declare (caar body-in)))))
-    `(let ((,unint-hash-table-in ,hash-table-in))
-       (with-hash-table-iterator (,unint-next-fn ,unint-hash-table-in)
-         (loop
-           (multiple-value-bind (,unint-ended-p ,cur-key-sym-in ,cur-val-sym-in) (,unint-next-fn)
-             ,@(when has-declares
-                 (list (car body-in)))
-             (unless ,unint-ended-p
-               (return))
-             ,@(if has-declares
-                 (cdr body-in)
-                 body-in))))))
-)
-
 (defun ensure-trailing-slash (str-in)
   (if (and (> (length str-in) 0)
            (char= (char str-in (1- (length str-in)))
@@ -402,7 +383,8 @@
   (moved-p nil :type boolean)
   (redraw-p nil :type boolean)
   (player-entity nil :type (or null entity)) ;; can be `nil`
-  (entities (make-hash-table :test #'eql) :type hash-table)
+  (entities (make-array #.+ENTITY_ID_MAX+ :element-type '(or null entity) :initial-element nil)
+            :type (simple-array (or null entity) (#.+ENTITY_ID_MAX+)))
   (cur-entity-id 0 :type entity-id) ;; starts at 1+ this value
 )
 
@@ -881,8 +863,8 @@
          (ret-entity (make-entity :id cur-entity-id
                                   :map-x map-x-in :map-y map-y-in
                                   :team-id team-id-in)))
-    (setf (gethash cur-entity-id
-                   (game-state-entities game-state-in))
+    (setf (svref (game-state-entities game-state-in)
+                  cur-entity-id)
           ret-entity)
     (chunk-insert (game-state-map-chunks game-state-in) ret-entity
                   map-x-in map-y-in)
@@ -935,8 +917,9 @@
       (chunk-remove entities-in
                     (game-state-map-chunks game-state-in)
                     entity-in)
-      (remhash (entity-id entity-in)
-               entities-in)
+      (setf (svref entities-in
+                   (entity-id entity-in))
+            nil)
       (when (eq entity-in (game-state-player-entity game-state-in))
         (setf (game-state-player-entity game-state-in)
               nil))))
@@ -970,8 +953,8 @@
         (src-map-y (entity-map-y entity-in)))
     (setq target-entity-id (get-entity-id-in-direction (game-state-map-chunks game-state-in) direction-in src-map-x src-map-y))
     (unless (zerop target-entity-id)
-      (let ((target-entity (gethash target-entity-id
-                                    (game-state-entities game-state-in))))
+      (let ((target-entity (svref (game-state-entities game-state-in)
+                                  target-entity-id)))
         (decf (entity-health target-entity)
               +ENTITY_NORMAL_ATK_DMG+)
         (when (< (entity-health target-entity) 0)
@@ -994,8 +977,8 @@
         (src-map-y (entity-map-y entity-in)))
     (setq target-entity-id (get-entity-id-in-direction (game-state-map-chunks game-state-in) direction-in src-map-x src-map-y))
     (unless (zerop target-entity-id)
-      (let* ((target-entity (gethash target-entity-id
-                                     (game-state-entities game-state-in)))
+      (let* ((target-entity (svref (game-state-entities game-state-in)
+                                   target-entity-id))
              (og-target-health (entity-health target-entity)))
         (incf (entity-health target-entity)
               +ENTITY_NORMAL_HEAL_AMT+)
@@ -1048,7 +1031,9 @@
          (player-id (and player-entity (entity-id player-entity)))
          (map-chunks-in (game-state-map-chunks game-state-in))
          (entities-in (game-state-entities game-state-in)))
-    (do-hash-table (cur-entity-id cur-entity entities-in)
+    (loop for cur-entity across entities-in
+          for cur-entity-id upfrom 0
+          when cur-entity do
       (when (or (null player-id)
                 (/= player-id cur-entity-id))
         (let* ((cur-entity-health (entity-health cur-entity))
@@ -1173,7 +1158,7 @@
     (dolist (cur-data adjacent-data-in)
       ;; attack + break loop on the first non-allied adjacent entity
       (when (/= team-id-in
-                (entity-team-id (gethash (car cur-data) entities-in)))
+                (entity-team-id (svref entities-in (car cur-data))))
         (attack-entity game-state-in map-pad-in entity-in
                        (cdr cur-data))
         (return (cdr cur-data)))))
@@ -1189,7 +1174,7 @@
         (entity-in-health (entity-health entity-in)))
     (dolist (cur-data adjacent-data-in)
       ;; attack + break loop on the first damaged allied adjacent entity with >=20 less health than `entity-in`
-      (let* ((cur-entity (gethash (car cur-data) entities-in))
+      (let* ((cur-entity (svref entities-in (car cur-data)))
              (cur-entity-health (entity-health cur-entity)))
         (when (and (= team-id-in
                       (entity-team-id cur-entity))
@@ -1200,60 +1185,6 @@
                        (cdr cur-data))
           (return (cdr cur-data))))))
 )
-
-;; ;; moves an entity towards an entity in `near-data-in`
-;; ;; returns `nil` if no entity was found for this step
-;; ;;      or `t` if successful
-;; ;; `near-data-in` is a list of `(list <entity-id> <x> <y>)`
-;; (defun move-to-near-entities (game-state-in map-pad-in entity-in near-data-in)
-;;   (let* ((entities-in (game-state-entities game-state-in))
-;;          (team-id-in (entity-team-id entity-in))
-;;          ;; transforms `near-data-in` to `(list <entity> <x> <y>)`
-;;          ;; and filters out all allies at full health
-;;          (near-entities-filtered (loop for cur-data in near-data-in
-;;                                        for cur-entity = (gethash (car cur-data) entities-in)
-;;                                        when (and cur-entity
-;;                                                  (or (/= team-id-in (entity-team-id cur-entity))
-;;                                                      (< (entity-health cur-entity) +ENTITY_MAX_HEALTH+)))
-;;                                        collect cur-entity))
-;;          (x-in (entity-map-x entity-in))
-;;          (y-in (entity-map-y entity-in)))
-;;     (when (zerop (length near-entities-filtered))
-;;       (return-from move-to-near-entities nil))
-
-;;     (multiple-value-bind (pathfind-reachable-p pathfind-next-direction)
-;;         (let ((map-wall-data (game-state-map-wall-data game-state-in))
-;;               ;(map-entity-data (game-state-map-entity-data game-state-in))
-;;               (map-chunks-in (game-state-map-chunks game-state-in))
-;;               (near-poses (make-array (* 2 (length near-entities-filtered))
-;;                                       :element-type 'fixnum))
-;;               (+LOOK_RANGE+ 7)
-;;               (+LOOK_HALF_RANGE+ (truncate +LOOK_RANGE+ 2)))
-;;           ;; populate `near-poses` from `near-entities-filtered`
-;;           (loop for cur-entity in near-entities-filtered
-;;                 for i from 0 by 2 do
-;;             (setf (aref near-poses i)      (entity-map-x cur-entity)
-;;                   (aref near-poses (1+ i)) (entity-map-y cur-entity)))
-;;           ;; pathfind to the nearest entity
-;;           (run-bfs-pathfind map-wall-data map-chunks-in
-;;                             nil
-;;                             x-in y-in
-;;                             near-poses))
-;;       ;; return based on the output of the pathfind
-;;       (when pathfind-reachable-p
-;;         (ecase pathfind-next-direction
-;;           (:up    (move-entity game-state-in map-pad-in entity-in
-;;                                x-in (1- y-in)))
-;;           (:down  (move-entity game-state-in map-pad-in entity-in
-;;                                x-in (1+ y-in)))
-;;           (:left  (move-entity game-state-in map-pad-in entity-in
-;;                                (1- x-in) y-in))
-;;           (:right (move-entity game-state-in map-pad-in entity-in
-;;                                (1+ x-in) y-in)))
-;;         (return-from move-to-near-entities t)))
-;;     ;; return `nil` otherwise
-;;     nil)
-;; )
 
 (defun --move-in-direction (game-state-in map-pad-in entity-in direction-in)
   (declare (type direction direction-in))
@@ -1339,13 +1270,15 @@
 )
 
 (defun regen-all-entities (game-state-in map-pad-in)
-  (do-hash-table (cur-entity-id cur-entity (game-state-entities game-state-in))
-    (declare (ignore cur-entity-id))
-    (when (< (entity-health cur-entity) +ENTITY_MAX_HEALTH+)
-      (incf (entity-health cur-entity)
-            +ENTITY_REGEN_AMT_PER_TICK+)
-      (when (> (entity-health cur-entity) +ENTITY_MAX_HEALTH+)
-        (setf (entity-health cur-entity)
-              +ENTITY_MAX_HEALTH+)))
-    (visual-update-entity game-state-in map-pad-in cur-entity))
+  (let ((entities-in (game-state-entities game-state-in)))
+    (loop for cur-entity across entities-in
+          for cur-entity-id upfrom 0
+          when cur-entity do
+      (when (< (entity-health cur-entity) +ENTITY_MAX_HEALTH+)
+        (incf (entity-health cur-entity)
+              +ENTITY_REGEN_AMT_PER_TICK+)
+        (when (> (entity-health cur-entity) +ENTITY_MAX_HEALTH+)
+          (setf (entity-health cur-entity)
+                +ENTITY_MAX_HEALTH+)))
+      (visual-update-entity game-state-in map-pad-in cur-entity)))
 )

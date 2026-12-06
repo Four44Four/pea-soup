@@ -66,7 +66,7 @@
  :player-spawn-center (:x 20 :y 30)
  :tick-seconds-delay 0.25
  :npc-behavior-random-seed 1
- :map-terrain-type "tunnels"
+ :map-terrain-type nil
  :map-terrain-seed 67
  :map-terrain-scale 4.0
  :teams ( ;; 0
@@ -92,5 +92,4 @@
              ;; :self-preserve-chance 0.5
              :wander-override-chance 0.1))
         ))
-;; TODO: switch from using hashtable to store entities to using a flat array
 ;; TODO: add precise entity spawning coordinates instead of having `:spawn-radius` and `:count`
