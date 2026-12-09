@@ -1,4 +1,5 @@
 logs/
 src/_main.lisp
+src/-main.lisp
 dist/
 libs/

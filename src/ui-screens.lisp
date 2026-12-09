@@ -1,0 +1,96 @@
+(in-package #:pea-soup)
+
+(defvar *main-menu-ui-state* (make-ui-state))
+;; (defvar *saves-menu-ui-state* (make-ui-state))
+;; (defvar *game-data-menu-ui-state* (make-ui-state))
+(defvar *pause-menu-ui-state* (make-ui-state))
+
+;; can be a `**-ui-state*` or `nil` (if not displaying a ui)
+(defvar *active-ui-state* *main-menu-ui-state*)
+
+(defun init-menus-elements (base-dir-path-in)
+  ;; main menu
+  (let* ((header-text     (make-ui-element
+                            :type :text
+                            :x 1 :y 1
+                            :width 20 :height 1
+                            :text "PEA SOUP [main menu]"
+                            :focusable-p nil))
+         (new-game-button (make-ui-element
+                            :type :button
+                            :x 1 :y 3
+                            :width 12 :height 1
+                            :text "New game"
+                            :action #'(lambda ()
+                                      (let ((init-game-state-res (init-game-state base-dir-path-in)))
+                                        (if (stringp init-game-state-res)
+                                          ;; failure: display the error message
+                                          (let ((display-str (concatenate 'string "[ERROR] >> " init-game-state-res)))
+                                            (vector-push-extend (make-ui-element
+                                                                  :type :text
+                                                                  :x 1 :y 5
+                                                                  :width (length display-str) :height 1
+                                                                  :text display-str)
+                                              (ui-state-elements *main-menu-ui-state*))
+                                            (print-to-log-file "~%~A~%" display-str))
+                                          ;; success: use the initialized game-state
+                                          (progn
+                                            (incf game-id)
+                                            (setq *active-ui-state* nil)
+                                            (setq *active-game-state* init-game-state-res)
+                                            (populate-map-pad *active-game-state*)
+                                            (start-async-timer (format nil "entities tick ~A" game-id)
+                                                               :delay-time (game-state-tick-delta-time *active-game-state*)
+                                                               :callback-fn #'(lambda ()
+                                                                              (tick-all-entities))
+                                                               :repeat-p t)))))))
+         (exit-button     (make-ui-element
+                            :type :button
+                            :x 1 :y 4
+                            :width 12 :height 1
+                            :text "Exit"
+                            :action #'(lambda ()
+                                      (sdl2:push-event :quit)))))
+    (vector-push-extend header-text (ui-state-elements *main-menu-ui-state*))
+    (vector-push-extend new-game-button (ui-state-elements *main-menu-ui-state*))
+    (vector-push-extend exit-button (ui-state-elements *main-menu-ui-state*))
+    (setf (ui-state-focused-element-idx *main-menu-ui-state*)
+          1))
+
+  ;; pause menu
+  (let* ((resume-button   (make-ui-element
+                            :type :button
+                            :x 1 :y 1
+                            :width 12 :height 1
+                            :text "Resume"
+                            :action #'(lambda ()
+                                      (setq *active-ui-state* nil)
+                                      (setf (game-state-paused *active-game-state*)
+                                            nil)
+                                      (incf game-id)
+                                      (start-async-timer (format nil "entities tick ~A" game-id)
+                                                         :delay-time (game-state-tick-delta-time *active-game-state*)
+                                                         :callback-fn #'(lambda ()
+                                                                        (tick-all-entities))
+                                                         :repeat-p t)
+                                      (setf (game-state-redraw-whole-screen-p *active-game-state*)
+                                            t))))
+         (exit-button     (make-ui-element
+                            :type :button
+                            :x 1 :y 2
+                            :width 12 :height 1
+                            :text "Exit"
+                            :action #'(lambda ()
+                                      (setq *active-game-state* nil)
+                                      (cancel-async-timer (format nil "entities tick ~A" game-id))
+                                      (setq *active-ui-state* *main-menu-ui-state*)))))
+    (vector-push-extend resume-button (ui-state-elements *pause-menu-ui-state*))
+    (vector-push-extend exit-button (ui-state-elements *pause-menu-ui-state*)))
+)
+
+(defun pause-game-state ()
+  (setq *active-ui-state* *pause-menu-ui-state*)
+  (setf (game-state-paused *active-game-state*)
+        t)
+  (cancel-async-timer (format nil "entities tick ~A" game-id))
+)

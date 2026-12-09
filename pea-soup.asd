@@ -11,4 +11,8 @@
                              (:file "entity-context-util")
                              (:file "keyed-min-heap")
                              (:file "timer-util")
+                             (:file "ui-util")
+                             (:file "game-state")
+                             (:file "ui-screens")
+                             (:file "run-game")
                              (:file "main")))))

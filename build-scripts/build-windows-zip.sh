@@ -55,7 +55,7 @@ wine "C:\\Program Files\\Steel Bank Common Lisp\\sbcl.exe" \
 echo "Creating ZIP package..."
 mkdir -p /tmp/dist_win/libs /tmp/dist_win/resources
 cp "$WINEPREFIX/drive_c/pea-soup.exe" /tmp/dist_win/
-
+cp /workspace/config.data.lisp /tmp/dist_win/
 if [ -d /workspace/resources ]; then
   cp -r /workspace/resources/* /tmp/dist_win/resources/;
 fi

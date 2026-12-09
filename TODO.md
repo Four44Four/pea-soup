@@ -1,58 +1,77 @@
-# Sprint 2
- - Create default AIs that use a pathfind to enemies and heal/protect allies (while avoiding getting stuck)
-    1. Information that an entity has:
-       - Each direction square's entity navigability status:
-          - Has unnavigable entities
-          - Has navigable entities
-       - Each direction square's entity composition:
-          - Has no entities
-          - Has only ally entities
-          - Has only enemy entities
-          - Has ally and enemy entities
-       - Its own health bucket (`0-33`, `33-67`, `67-100`, `100`):
-       - 7x7 square around self
-          - Only care about floor, wall, ally entities, damaged ally entities, enemy entities, damaged enemy entities
-    2. How to generate context for an entity:
-       - For each direction square:
-          - Iterate over all entities in this direction square (except source entity) to set:
-             - Entity composition (are there no entities, only allies, only enemies, or at least 1 of both ?)
-             - And dind closest entity in this direction square
-          - If there are no entities:
-             - Set that this direction square has **no** navigable entities
-          - Else:
-             - Do manhattan greedy walk pathfinding from source entity to closest entity in this direction square:
-                - If any match:
-                   - Set that this direction square **has** navigable entities
-                - Else:
-                   - Do bidirectional BFS pathfinding from source entity to all entities in this direction square:
-                      - If any match:
-                         - Set that this direction square **has** navigable entities
-                      - Else:
-                         - Set that this direction square has **no** navigable entities
-             - Save the next direction to move if the if the direction square **has** navigable entities
-          - Set health bucket based on source entity's actual health
-          - Set if there is any ally, or if there is any enemy, or if there is a damaged ally, or if there is a damaged enemy from 7x7 square centered on source entity (excluding source entity)
-          - Set if there is an enemy directly adjacent, or if there is a damaged ally directly adjacent
-    3. Deterministic AI rules:
-       - If an enemy is directly adjacent:
-          - Attack that enemy
-       - Else if your health >= 33 AND an ally with >=20 health less than you is directly adjacent:
-          - Heal that ally
-       - Else if your health >= 33 AND an ally with >=20 health less than you is within the surrounding 7x7 square:
-          - Move towards that ally
-       - Else if your health >= 33 AND an enemy is within the surrounding 7x7 square:
-          - Move towards that enemy
-       - Else if your health < 33 AND an ally with >=20 more than you is within the surrounding 7x7 square:
-          - Move towards that ally
-       - Else if your health < 33 AND there are enemies within the surrounding 7x7 square:
-          - Move **away** from those enemies
-       - Else if your health >= 33 AND any direction has enemies:
-          - Move towards those enemies
-       - Else if your health < 33 AND any direction has allies:
-          - Move towards those allies
-       - Else:
-          - Move in a random direction
 # Sprint 3
+ - Main menu:
+```
+ > Saves
+ New game
+ Generate behavior model
+ Help
+ About
+ Exit
+```
+ - Interacting with `New game` will open up a screen asking "Save path: <input-box-prefilled-with-"~/pea-soup-save-data/Untitled_game_<n>/">" and buttons "Create", "Create and Edit Config", and "Cancel"
+ - Clicking "Create" will create the default game state, create a prefilled default config.data.lisp and start playing it
+ - Clicking "Create and Edit Config" will create the game state, but instantly pauses it and opens the game's prefilled default config.data.lisp file
+ - Clicking "Cancel" will return to Main menu
+
+ Saves menu:
+```
+ [ Press `ENTER` to open, `Shift` + `ENTER` to see game data]
+ Untitled_game_0
+ Untitled_game_1
+ Untitled_game_2
+ My-stupid-game
+ My-other-stupid-game
+```
+  - Opening any game will trigger an error screen "THIS GAME IS MISSING at <game-path>"
+
+  - Game data menu:
+```
+ Path:
+ <input-box-initialized-with-current-path: "/path/to/game/Untitled_game_0">
+
+ > Save path
+ Exit without saving
+```
+ - Interacting with `Save path` can result in a confirmation screen "Are you sure you want to change Path from <path-original> to <path-new> ?" with an "Yes" or "No" button options
+    - Only shows up if the Path input box has been edited to be a different string value
+
+ Pause menu:
+```
+ [ NOT SAVED ]
+
+ Resume
+ Save game
+ Save new game
+ Open config file
+ Reload config file
+```
+  - `Save game`/`Save new game` will trigger dumping map and entity data to a `pea-soup-map` file
+  - `Save new game` will trigger a dialog asking "Game folder path: <input-box>" to grab the directory the player intends to save to
+      - if exists and is not empty: ask "Do you want to overwrite this folder's game contents ?"
+      - if not exists: create the target directory
+      - Then serialize the current `config.data.lisp` and the `pea-soup-map` for this game
+  - `Open config file` may trigger a "Save this game first" dialogue with an "Ok" button
+     - It will open the OS's default text editor on that game's `config.data.lisp` file
+  - `Reload config file`
+     - Reloads `config.data.lisp` from disk to change current game state variables
+
+ Generate behavior model menu:
+```
+ Training data file path:
+ <input-box>
+
+ Output file path:
+ <input-box>
+
+ > Run training
+```
+ - `Submit` button will run the LightGBM training on given the "Training data file path" and outputs the `.model` file to be used for inference in games
+
+
+ - Save by default in OS's home directory `~/pea-soup-save-data`
+    - Each new game creates a folder with that game's name (i.e. game named "Untitled-game-67" will be in folder `~/pea-soup-save-data/Untitled-game-67`)
+    - Inside of that folder is the `config.data.lisp` file for that game, and the `pea-soup-map` file for that game
+
  - Create ego-centric neighborhood dump centered on any given entity
     - Should contain enough information to allow a movement, healing, or attack decision in the 4 directions to be made
     - Must only contain limited, discrete categories for each setting

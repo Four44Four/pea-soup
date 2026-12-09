@@ -41,6 +41,10 @@
                                                  :repeat-p repeat-p))
 )
 
+(defun cancel-async-timer (name-in)
+  (remove-timer-keyed-min-heap *active-async-timers* name-in)
+)
+
 ;; destructive to `*active-async-timers*`
 (defun run-or-update-async-timers ()
   (loop with cur-time = (get-internal-real-time)

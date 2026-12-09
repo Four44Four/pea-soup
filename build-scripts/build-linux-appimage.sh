@@ -18,6 +18,7 @@ mkdir -p /tmp/AppDir/usr/bin \
          /tmp/AppDir/usr/lib \
          /tmp/AppDir/resources
 cp /tmp/pea-soup /tmp/AppDir/usr/bin
+cp /workspace/config.data.lisp /tmp/AppDir/
 if [ -d /workspace/resources ]; then
   cp -r /workspace/resources/* /tmp/AppDir/resources;
 fi

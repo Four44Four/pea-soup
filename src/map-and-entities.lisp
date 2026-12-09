@@ -1,17 +1,19 @@
 (in-package #:pea-soup)
 
-(defparameter +MAP_WIDTH+ 512)
-(defparameter +MAP_HEIGHT+ 512)
-(defparameter +CHUNK_SHIFT+ 4) ;; 16 (4 bits)
-(defparameter +CHUNK_INV_SHIFT+ (- +CHUNK_SHIFT+))
-(defparameter +CHUNK_SIZE+ (ash 1 +CHUNK_SHIFT+))
-(defparameter +CHUNK_MASK+ (1- +CHUNK_SIZE+))
-(defparameter +CHUNK_AREA+ (* +CHUNK_SIZE+ +CHUNK_SIZE+))
-(defparameter +CHUNKS_PER_ROW+ (ceiling +MAP_WIDTH+ +CHUNK_SIZE+))
-(defparameter +CHUNKS_PER_COL+ (ceiling +MAP_HEIGHT+ +CHUNK_SIZE+))
-(defparameter +FLOOR_DEFAULT_CHAR_CODE+ (char-code #\Space))
-(defparameter +WALL_DEFAULT_CHAR_CODE+ (char-code #\Space))
-(defparameter +ENTITY_MAX_HEALTH+ 100)
+;; TODO: probably move these `defvar`s into `game-state` struct somehow
+
+(defvar +MAP_WIDTH+ 512)
+(defvar +MAP_HEIGHT+ 512)
+(defvar +CHUNK_SHIFT+ 4) ;; 16 (4 bits)
+(defvar +CHUNK_INV_SHIFT+ (- +CHUNK_SHIFT+))
+(defvar +CHUNK_SIZE+ (ash 1 +CHUNK_SHIFT+))
+(defvar +CHUNK_MASK+ (1- +CHUNK_SIZE+))
+(defvar +CHUNK_AREA+ (* +CHUNK_SIZE+ +CHUNK_SIZE+))
+(defvar +CHUNKS_PER_ROW+ (ceiling +MAP_WIDTH+ +CHUNK_SIZE+))
+(defvar +CHUNKS_PER_COL+ (ceiling +MAP_HEIGHT+ +CHUNK_SIZE+))
+(defvar +FLOOR_DEFAULT_CHAR_CODE+ (char-code #\Space))
+(defvar +WALL_DEFAULT_CHAR_CODE+ (char-code #\Space))
+(defvar +ENTITY_MAX_HEALTH+ 100)
 
 (deftype entity-id ()
   '(unsigned-byte 16))
@@ -149,9 +151,6 @@
       (loop for y from 0 below height-in
             for fx = (* scale-in (float x 1.0d0))
             for fy = (* scale-in (float y 1.0d0)) do
-        ;; (when (zerop (random (1+ x)))
-        ;;   (setf (sbit ret-arr y x)
-        ;;         1))
         (when (cond
                 (perlin-p
                   (> (--fbm-2d (* fx 0.035d0) (* fy 0.035d0) permutation-arr 3)
@@ -167,8 +166,7 @@
                 (t
                   (error "Unknown map terrain type: ~A" type-in)))
           (setf (sbit ret-arr y x)
-                1))
-        ))
+                1))))
     ret-arr)
 )
 

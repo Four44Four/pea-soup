@@ -1,5 +1,8 @@
 (in-package #:pea-soup)
 
+(defvar +LOG_REL_FILE_PATH+ "logs/test.log")
+(defvar +CONFIG_REL_FILE_PATH+ "config.data.lisp")
+
 (deftype direction ()
   `(member :up :down :left :right))
 
@@ -23,4 +26,143 @@
         for candidate = (1- (ash 1 bits))
         while (typep candidate type-spec-in)
         finally (return (1- (ash 1 (1- bits)))))
+)
+
+;; opens `file-path-in` using the OS's default associated app
+(defun open-in-default-editor (file-path-in)
+  (let ((path (uiop:native-namestring (truename file-path-in))))
+    (uiop:run-program
+     #+darwin  (list "open" path)
+     #+win32   (list "cmd" "/c" "start" "" path)
+     #-(or darwin win32) (list "xdg-open" path)))
+)
+
+(defmacro print-to-log-file (format-str-in &rest format-args-in)
+  `(progn
+    (ensure-directories-exist +LOG_REL_FILE_PATH+)
+    (with-open-file (file-strm +LOG_REL_FILE_PATH+
+                               :direction :output
+                               :if-exists :append
+                               :if-does-not-exist :create)
+      (format file-strm ,format-str-in ,@format-args-in)
+      (finish-output file-strm)))
+)
+
+;; ---------------------------------------------------------------------------------------------------------
+
+;; COLORS
+(defconstant +NO_COLOR_ID+ -1)
+(defconstant +GAME_RESET_AVAILABLE_COLOR_ID+ 11)
+(defconstant +GAME_RESET_AVAILABLE_COLOR_PAIR_ID+ 1)
+
+(defvar +YELLOW1_ID+ 0)
+(defvar +WALL_COLOR_PAIR+ nil)
+
+(defvar +ALMOST_BLACK_ID+ 0)
+(defvar +FLOOR_COLOR_PAIR+ nil)
+
+(defvar *cur-available-color-id* +GAME_RESET_AVAILABLE_COLOR_ID+)
+(defvar *cur-available-color-pair-id* +GAME_RESET_AVAILABLE_COLOR_PAIR_ID+)
+
+;; returns the color ID assigned for this color
+;; `r-in` `g-in` `b-in` are 0-1000
+(defun --init-color (r-in g-in b-in)
+  (let ((ret-id *cur-available-color-id*))
+    (charms/ll:init-color *cur-available-color-id* r-in g-in b-in)
+    (incf *cur-available-color-id*)
+    ret-id)
+)
+
+;; returns the created color-pair bitmask
+(defun --init-color-pair (color-id-fg color-id-bg)
+  (charms/ll:init-pair *cur-available-color-pair-id* color-id-fg color-id-bg)
+  (let ((ret-pair))
+    (setq ret-pair (charms/ll:color-pair *cur-available-color-pair-id*))
+    (incf *cur-available-color-pair-id*)
+    ret-pair)
+)
+
+(defun init-base-colors ()
+  (charms/ll:start-color)
+  (charms/ll:use-default-colors)
+
+  (setq +ALMOST_BLACK_ID+ (--init-color 0 40 40))
+  (setq +FLOOR_COLOR_PAIR+ (--init-color-pair +ALMOST_BLACK_ID+ +ALMOST_BLACK_ID+))
+
+  (setq +YELLOW1_ID+ (--init-color 467 420 239))
+  (setq +WALL_COLOR_PAIR+ (--init-color-pair charms/ll:COLOR_BLACK +YELLOW1_ID+))
+)
+
+;; converts 0-255 rgb to 0-1000 rgb
+(defun color-255-to-1000 (r-in g-in b-in)
+  (values (truncate (* 1000 (/ r-in 255.0)))
+          (truncate (* 1000 (/ g-in 255.0)))
+          (truncate (* 1000 (/ b-in 255.0))))
+)
+
+(defconstant +RED_SHIFT_FACTOR+ 0.7)
+(defconstant +GREEN_SHIFT_FACTOR+ 0.7)
+
+;; `r-in` `g-in` `b-in` are 0-1000
+(defun color-reddish (r-in g-in b-in)
+  (let ((y (+ (* 0.299 r-in) (* 0.587 g-in) (* 0.114 b-in))))
+    (values (min 1000 (round (+ y (* (- 1000 y) +RED_SHIFT_FACTOR+ 0.7) (* (- r-in y) (- 1.0 +RED_SHIFT_FACTOR+)))))
+            (max 0    (round (+ y (* (- g-in y) (- 1.0 (* +RED_SHIFT_FACTOR+ 0.5))))))
+            (max 0    (round (+ y (* (- b-in y) (- 1.0 (* +RED_SHIFT_FACTOR+ 0.8))))))))
+)
+
+;; `r-in` `g-in` `b-in` are 0-1000
+(defun color-greenish (r-in g-in b-in)
+  (let ((y (+ (* 0.299 r-in) (* 0.587 g-in) (* 0.114 b-in))))
+    (values (max 0    (round (+ y (* (- r-in y) (- 1.0 (* +GREEN_SHIFT_FACTOR+ 0.6))))))
+            (min 1000 (round (+ y (* (- 1000 y) +GREEN_SHIFT_FACTOR+ 0.45) (* (- g-in y) (- 1.0 +GREEN_SHIFT_FACTOR+)))))
+            (max 0    (round (+ y (* (- b-in y) (- 1.0 (* +GREEN_SHIFT_FACTOR+ 0.8))))))))
+)
+
+;; ---------------------------------------------------------------------------------------------------------
+
+;; AUDIO
+(defconstant +AUDIO_CHANNEL_COUNT+ 16)
+
+(defconstant +NO_LOOP_AUDIO+ 0)
+
+(defparameter +ATTACK_MP3_PATH_REL+ "resources/glass_hit.mp3")
+(defparameter +ATTACK_MP3+ nil)
+
+(defparameter +HEAL_MP3_PATH_REL+ "resources/magic_spell.mp3")
+(defparameter +HEAL_MP3+ nil)
+
+(defparameter +DEATH_MP3_PATH_REL+ "resources/death.mp3")
+(defparameter +DEATH_MP3+ nil)
+
+(defmacro with-loaded-audio ((base-dir-path-in) &rest body-in)
+  `(progn
+     (sdl2-mixer:init :mp3)
+     (sdl2-mixer:open-audio 44100 :s16sys 2 2048)
+     (sdl2-mixer:allocate-channels +AUDIO_CHANNEL_COUNT+)
+
+     (setq +ATTACK_MP3+ (sdl2-mixer:load-wav (merge-pathnames +ATTACK_MP3_PATH_REL+ ,base-dir-path-in)))
+     (setq +HEAL_MP3+ (sdl2-mixer:load-wav (merge-pathnames +HEAL_MP3_PATH_REL+ ,base-dir-path-in)))
+     (setq +DEATH_MP3+ (sdl2-mixer:load-wav (merge-pathnames +DEATH_MP3_PATH_REL+ ,base-dir-path-in)))
+
+     ,@body-in
+
+     (sdl2-mixer:free-chunk +ATTACK_MP3+)
+     (sdl2-mixer:free-chunk +HEAL_MP3+)
+     (sdl2-mixer:free-chunk +DEATH_MP3+)
+     (sdl2-mixer:close-audio)
+     (sdl2-mixer:quit))
+)
+
+(defun try-play-sound (sound-in)
+  ;; reserve 1 for death sound
+  (when (< (sdl2-mixer:playing -1) (1- +AUDIO_CHANNEL_COUNT+))
+    ;; (ignore-errors)
+    (sdl2-mixer:play-channel -1 sound-in +NO_LOOP_AUDIO+))
+)
+
+(defun try-play-sound-death ()
+  (when (< (sdl2-mixer:playing -1) +AUDIO_CHANNEL_COUNT+)
+    ;; (ignore-errors)
+    (sdl2-mixer:play-channel -1 +DEATH_MP3+ +NO_LOOP_AUDIO+))
 )
