@@ -8,6 +8,19 @@
 ;; can be a `**-ui-state*` or `nil` (if not displaying a ui)
 (defvar *active-ui-state* *main-menu-ui-state*)
 
+;; IMPORTANT: use this instead of `setq`ing `*active-ui-state* directly`
+(defun set-active-ui-state (ui-state-in)
+  (when ui-state-in
+    (let ((default-elements-length-in (ui-state-default-elements-length ui-state-in)))
+      (setf (fill-pointer (ui-state-elements ui-state-in))
+            default-elements-length-in)
+      (adjust-array (ui-state-elements ui-state-in)
+                    default-elements-length-in)))
+
+  (setq *active-ui-state* ui-state-in)
+)
+
+;; TODO: replace `base-dir-path-in` with the file path of the currently active game for each `:action` callback
 (defun init-menus-elements (base-dir-path-in)
   ;; main menu
   (let* ((header-text     (make-ui-element
@@ -29,6 +42,7 @@
                                             (vector-push-extend (make-ui-element
                                                                   :type :text
                                                                   :x 1 :y 5
+                                                                  :focusable-p nil
                                                                   :width (length display-str) :height 1
                                                                   :text display-str)
                                               (ui-state-elements *main-menu-ui-state*))
@@ -36,7 +50,7 @@
                                           ;; success: use the initialized game-state
                                           (progn
                                             (incf game-id)
-                                            (setq *active-ui-state* nil)
+                                            (set-active-ui-state nil)
                                             (setq *active-game-state* init-game-state-res)
                                             (populate-map-pad *active-game-state*)
                                             (start-async-timer (format nil "entities tick ~A" game-id)
@@ -55,16 +69,18 @@
     (vector-push-extend new-game-button (ui-state-elements *main-menu-ui-state*))
     (vector-push-extend exit-button (ui-state-elements *main-menu-ui-state*))
     (setf (ui-state-focused-element-idx *main-menu-ui-state*)
-          1))
+          1)
+    (setf (ui-state-default-elements-length *main-menu-ui-state*)
+          (length (ui-state-elements *main-menu-ui-state*))))
 
   ;; pause menu
   (let* ((resume-button   (make-ui-element
                             :type :button
                             :x 1 :y 1
-                            :width 12 :height 1
+                            :width 20 :height 1
                             :text "Resume"
                             :action #'(lambda ()
-                                      (setq *active-ui-state* nil)
+                                      (set-active-ui-state nil)
                                       (setf (game-state-paused *active-game-state*)
                                             nil)
                                       (incf game-id)
@@ -75,21 +91,44 @@
                                                          :repeat-p t)
                                       (setf (game-state-redraw-whole-screen-p *active-game-state*)
                                             t))))
-         (exit-button     (make-ui-element
+         (reload-config-button
+                          (make-ui-element
                             :type :button
                             :x 1 :y 2
-                            :width 12 :height 1
+                            :width 20 :height 1
+                            :text "Reload config file"
+                            :action #'(lambda ()
+                                      (let* ((reload-error (shallow-reload-game-state base-dir-path-in))
+                                             (display-str (if reload-error
+                                                            (concatenate 'string "[ERROR] >> " reload-error)
+                                                            "Reloaded game successfully !")))
+                                        (vector-push-extend (make-ui-element
+                                                              :type :text
+                                                              :x 1 :y 4
+                                                              :focusable-p nil
+                                                              :width (length display-str) :height 1
+                                                              :text display-str)
+                                          (ui-state-elements *pause-menu-ui-state*))
+                                        (when reload-error
+                                          (print-to-log-file "~%~A~%" display-str))))))
+         (exit-button     (make-ui-element
+                            :type :button
+                            :x 1 :y 3
+                            :width 20 :height 1
                             :text "Exit"
                             :action #'(lambda ()
                                       (setq *active-game-state* nil)
                                       (cancel-async-timer (format nil "entities tick ~A" game-id))
-                                      (setq *active-ui-state* *main-menu-ui-state*)))))
+                                      (set-active-ui-state *main-menu-ui-state*)))))
     (vector-push-extend resume-button (ui-state-elements *pause-menu-ui-state*))
-    (vector-push-extend exit-button (ui-state-elements *pause-menu-ui-state*)))
+    (vector-push-extend reload-config-button (ui-state-elements *pause-menu-ui-state*))
+    (vector-push-extend exit-button (ui-state-elements *pause-menu-ui-state*))
+    (setf (ui-state-default-elements-length *pause-menu-ui-state*)
+          (length (ui-state-elements *pause-menu-ui-state*))))
 )
 
 (defun pause-game-state ()
-  (setq *active-ui-state* *pause-menu-ui-state*)
+  (set-active-ui-state *pause-menu-ui-state*)
   (setf (game-state-paused *active-game-state*)
         t)
   (cancel-async-timer (format nil "entities tick ~A" game-id))

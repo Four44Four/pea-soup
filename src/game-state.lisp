@@ -306,6 +306,10 @@
     ret-game-state)
 )
 
+;; if an error occurred while reloading:
+;;   returns a string with an error message
+;; else:
+;;   returns `nil`
 (defun shallow-reload-game-state (base-dir-path-in)
   ;; TODO: don't regenerate map-wall-data/map-chunks, just read specific shallow-reloadable information
 )

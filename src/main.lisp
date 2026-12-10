@@ -25,12 +25,6 @@
 )
 
 (defun init-base-dir ()
-  ;; (let ((appdir-in (uiop:getenv "APPDIR")))
-  ;;   (setq +BASE_DIR+ (if appdir-in
-  ;;                      ;; (merge-pathnames "/" appdir-in)
-  ;;                      (ensure-trailing-slash appdir-in)
-  ;;                      (uiop:getcwd))))
-
   ;; SBCL only
   (let ((appdir-path (uiop:getenv "APPDIR")))
     (setq +BASE_DIR+ (cond
