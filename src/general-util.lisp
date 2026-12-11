@@ -48,6 +48,11 @@
       (finish-output file-strm)))
 )
 
+;; returns an array of `(cons <file-basename-str> <full-path>)`
+(defun get-dir-file-names-or-create (dir-path-in)
+  ;; TODO:
+)
+
 ;; ---------------------------------------------------------------------------------------------------------
 
 ;; COLORS
@@ -80,6 +85,18 @@
     (setq ret-pair (charms/ll:color-pair *cur-available-color-pair-id*))
     (incf *cur-available-color-pair-id*)
     ret-pair)
+)
+
+;; like `--init-color` but replaces the color currently in `color-id-override` with the one produced by `r-in`, `g-in`, `b-in`
+(defun --init-override-color (color-id-override r-in g-in b-in)
+  (charms/ll:init-color color-id-override r-in g-in b-in)
+  color-id-override
+)
+
+;; like `--init-color-pair` but replaces the color pair currently in `color-pair-id-override` with the one produced by `color-id-fg` `color-id-bg`
+(defun --init-override-color-pair (color-pair-id-override color-id-fg color-id-bg)
+  (charms/ll:init-pair color-pair-id-override color-id-fg color-id-bg)
+  (charms/ll:color-pair color-pair-id-override)
 )
 
 (defun init-base-colors ()

@@ -45,6 +45,12 @@
 (defparameter +DEFAULT_NPC_AGGRESSION_BALANCE+ nil)
 
 (defstruct team
+  color-default-id
+  color-hurting-id
+  color-healing-id
+  color-default-pair-id
+  color-hurting-pair-id
+  color-healing-pair-id
   color-default
   color-hurting
   color-healing
@@ -182,8 +188,14 @@
                           (team-reddish-color-id (--init-color r-reddish g-reddish b-reddish))
                           (team-greenish-color-id (--init-color r-greenish g-greenish b-greenish)))
                       (setf (aref teams-arr-out i)
-                            (make-team :color-default (--init-color-pair charms/ll:COLOR_BLACK team-default-color-id)
+                            (make-team :color-default-id team-default-color-id
+                                       :color-hurting-id team-reddish-color-id
+                                       :color-healing-id team-greenish-color-id
+                                       :color-default-pair-id *cur-available-color-pair-id*
+                                       :color-default (--init-color-pair charms/ll:COLOR_BLACK team-default-color-id)
+                                       :color-hurting-pair-id *cur-available-color-pair-id*
                                        :color-hurting (--init-color-pair charms/ll:COLOR_BLACK team-reddish-color-id)
+                                       :color-healing-pair-id *cur-available-color-pair-id*
                                        :color-healing (--init-color-pair charms/ll:COLOR_BLACK team-greenish-color-id)
                                        :spawn-locations (and config-spawn-locations
                                                              (let ((ret-arr (make-array (* 2 (length config-spawn-locations)) :element-type 'fixnum)))
@@ -423,13 +435,13 @@
                     (color-reddish r-default g-default b-default)
                   (multiple-value-bind (r-greenish g-greenish b-greenish)
                       (color-greenish r-default g-default b-default)
-                    (let ((team-default-color-id (--init-color r-default g-default b-default))
-                          (team-reddish-color-id (--init-color r-reddish g-reddish b-reddish))
-                          (team-greenish-color-id (--init-color r-greenish g-greenish b-greenish))
-                          (cur-team (aref teams-arr-in i)))
-                      (setf (team-color-default cur-team) (--init-color-pair charms/ll:COLOR_BLACK team-default-color-id)
-                            (team-color-hurting cur-team) (--init-color-pair charms/ll:COLOR_BLACK team-reddish-color-id)
-                            (team-color-healing cur-team) (--init-color-pair charms/ll:COLOR_BLACK team-greenish-color-id)
+                    (let* ((cur-team (aref teams-arr-in i))
+                           (team-default-color-id (--init-override-color (team-color-default-id cur-team) r-default g-default b-default))
+                           (team-reddish-color-id (--init-override-color (team-color-hurting-id cur-team) r-reddish g-reddish b-reddish))
+                           (team-greenish-color-id (--init-override-color (team-color-healing-id cur-team) r-greenish g-greenish b-greenish)))
+                      (setf (team-color-default cur-team) (--init-override-color-pair (team-color-default-pair-id cur-team) charms/ll:COLOR_BLACK team-default-color-id)
+                            (team-color-hurting cur-team) (--init-override-color-pair (team-color-hurting-pair-id cur-team) charms/ll:COLOR_BLACK team-reddish-color-id)
+                            (team-color-healing cur-team) (--init-override-color-pair (team-color-healing-pair-id cur-team) charms/ll:COLOR_BLACK team-greenish-color-id)
                             (team-low-health-thres cur-team) (or low-health-thres-in
                                                                  +DEFAULT_TEAM_LOW_HEALTH_THRES+)
                             (team-heal-min-diff cur-team) (or heal-min-diff-in
@@ -444,6 +456,7 @@
 )
 
 ;; ;; returns an new `game-state` from the `map-data` and `config.data.lisp` (does NOT set `first-tick-p` of the returned `game-state`)
+;; ;;      or a string containing the error message if an error occurred
 ;; (defun load-existing-config-and-map (base-dir-path-in)
 ;;   ;; TODO:
 ;; )
