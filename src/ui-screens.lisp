@@ -7,6 +7,7 @@
 
 ;; can be a `**-ui-state*` or `nil` (if not displaying a ui)
 (defvar *active-ui-state* *main-menu-ui-state*)
+(defvar *pre-pause-player-spawn-p* nil)
 
 ;; IMPORTANT: use this instead of `setq`ing `*active-ui-state* directly`
 (defun set-active-ui-state (ui-state-in)
@@ -90,7 +91,26 @@
                                                                         (tick-all-entities))
                                                          :repeat-p t)
                                       (setf (game-state-redraw-whole-screen-p *active-game-state*)
-                                            t))))
+                                            t)
+                                      ;; maybe spawn player (player-spawn-p was `nil` before but is non-`nil` now
+                                      (when (and (not *pre-pause-player-spawn-p*)
+                                                 (game-state-player-spawn-p *active-game-state*))
+                                        (maybe-spawn-player *active-game-state*
+                                                            (car (game-state-player-spawn-center *active-game-state*))
+                                                            (cdr (game-state-player-spawn-center *active-game-state*))))
+                                      ;; kill and remove player (player-spawn-p is `nil` and there is an alive player)
+                                      (let ((player-entity (game-state-player-entity *active-game-state*)))
+                                        (when (and player-entity
+                                                   (not (game-state-player-spawn-p *active-game-state*)))
+                                          (setf (entity-health player-entity)
+                                                0)
+                                          (visual-update-entity *active-game-state* player-entity)
+                                          (maybe-remove-dead-entity *active-game-state* player-entity)))
+                                      ;; update all entities on `*active-game-state*` in case colors or another visual thing changed due to a config reload
+                                      (loop for cur-entity across (game-state-entities *active-game-state*)
+                                            for cur-entity-id upfrom 0
+                                            when cur-entity do
+                                        (visual-update-entity *active-game-state* cur-entity)))))
          (reload-config-button
                           (make-ui-element
                             :type :button
@@ -98,7 +118,8 @@
                             :width 20 :height 1
                             :text "Reload config file"
                             :action #'(lambda ()
-                                      (let* ((reload-error (shallow-reload-game-state base-dir-path-in))
+                                      ;; no need to restart "entities tick" async timer event as resuming the game will start it anyways (it is already cancelled)
+                                      (let* ((reload-error (shallow-reload-game-state base-dir-path-in *active-game-state*))
                                              (display-str (if reload-error
                                                             (concatenate 'string "[ERROR] >> " reload-error)
                                                             "Reloaded game successfully !")))
@@ -128,6 +149,7 @@
 )
 
 (defun pause-game-state ()
+  (setq *pre-pause-player-spawn-p* (game-state-player-spawn-p *active-game-state*))
   (set-active-ui-state *pause-menu-ui-state*)
   (setf (game-state-paused *active-game-state*)
         t)

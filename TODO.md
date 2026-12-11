@@ -45,11 +45,11 @@
  Open config file
  Reload config file
 ```
-  - `Save game`/`Save new game` will trigger dumping map and entity data to a `pea-soup-map` file
+  - `Save game`/`Save new game` will trigger dumping map and entity data to a `map-data` file
   - `Save new game` will trigger a dialog asking "Game folder path: <input-box>" to grab the directory the player intends to save to
       - if exists and is not empty: ask "Do you want to overwrite this folder's game contents ?"
       - if not exists: create the target directory
-      - Then serialize the current `config.data.lisp` and the `pea-soup-map` for this game
+      - Then serialize the current `config.data.lisp` and the `map-data` for this game
   - `Open config file` may trigger a "Save this game first" dialogue with an "Ok" button
      - It will open the OS's default text editor on that game's `config.data.lisp` file
   - `Reload config file`
@@ -70,7 +70,7 @@
 
  - Save by default in OS's home directory `~/pea-soup-save-data`
     - Each new game creates a folder with that game's name (i.e. game named "Untitled-game-67" will be in folder `~/pea-soup-save-data/Untitled-game-67`)
-    - Inside of that folder is the `config.data.lisp` file for that game, and the `pea-soup-map` file for that game
+    - Inside of that folder is the `config.data.lisp` file for that game, and the `map-data` file for that game
 
  - Create ego-centric neighborhood dump centered on any given entity
     - Should contain enough information to allow a movement, healing, or attack decision in the 4 directions to be made

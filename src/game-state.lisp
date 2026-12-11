@@ -262,7 +262,7 @@
   (map-terrain-scale nil :type (or null double-float))
 
   (paused nil :type boolean)
-  (first-frame-p t :type boolean)
+  (first-tick-p t :type boolean)
 )
 
 (defun populate-map-pad (game-state-in)
@@ -280,7 +280,7 @@
 )
 
 ;; if successful:
-;;   returns a newly initialized `game-state` from the config at `base-dir-path-in`
+;;   returns a newly initialized `game-state` from the config at `base-dir-path-in` (DOES set `first-tick-p` of the returned `game-state`)
 ;; else:
 ;;   returns an error string
 (defun init-game-state (base-dir-path-in)
@@ -310,9 +310,143 @@
 ;;   returns a string with an error message
 ;; else:
 ;;   returns `nil`
-(defun shallow-reload-game-state (base-dir-path-in)
-  ;; TODO: don't regenerate map-wall-data/map-chunks, just read specific shallow-reloadable information
+;; mutates `game-state-in` in-place
+(defun shallow-reload-game-state (base-dir-path-in game-state-in)
+  (let* ((config-obj-in (parse-data-file (merge-pathnames +CONFIG_REL_FILE_PATH+ base-dir-path-in))))
+    (handler-case (progn
+      (let ((config-version-in (getf config-obj-in :config-version)))
+        (unless config-version-in
+          (return-from shallow-reload-game-state "Missing `:config-version` in config file"))
+        (when (/= config-version-in +CONFIG_VERSION+)
+          (return-from shallow-reload-game-state (format nil "Required config version is `~A`, found config version `~A` in file (read documentation on changes)"
+                                                             +CONFIG_VERSION+ config-version-in))))
+      (setf (game-state-player-spawn-p game-state-in)
+            (getf config-obj-in :has-player))
+
+      (let ((player-id-in (getf config-obj-in :player-team)))
+        (if player-id-in
+          (setf (game-state-player-team-id game-state-in) player-id-in)
+          (setf (game-state-player-team-id game-state-in) 0)))
+
+      (let ((player-spawn-center-in (getf config-obj-in :player-spawn-center)))
+        (if player-spawn-center-in
+          (let ((spawn-center-x (getf player-spawn-center-in :x))
+                (spawn-center-y (getf player-spawn-center-in :y)))
+            (unless spawn-center-x
+              (return-from shallow-reload-game-state "No `:player-spawn-center` > `:x` in config file"))
+            (unless spawn-center-y
+              (return-from shallow-reload-game-state "No `:player-spawn-center` > `:y` in config file"))
+            (setf (game-state-player-spawn-center game-state-in)
+                  (cons spawn-center-x spawn-center-y)))
+          ;; default spawn pos
+          (setf (game-state-player-spawn-center game-state-in)
+                (cons 0 0))))
+
+      (let ((tick-seconds-delay-in (getf config-obj-in :tick-seconds-delay)))
+        (if tick-seconds-delay-in
+          (setf (game-state-tick-delta-time game-state-in)
+                  (* tick-seconds-delay-in internal-time-units-per-second))
+          (setf (game-state-tick-delta-time game-state-in)
+                  (float internal-time-units-per-second 1.0d0))))
+
+      (let ((npc-behavior-random-seed-in (getf config-obj-in :npc-behavior-random-seed)))
+        ;; SBCL locked
+        (if npc-behavior-random-seed-in
+          (setf (game-state-npc-behavior-random-seed game-state-in)
+                (sb-ext:seed-random-state npc-behavior-random-seed-in))
+          (setf (game-state-npc-behavior-random-seed game-state-in)
+                (sb-ext:seed-random-state (get-universal-time)))))
+
+      ;; (setf (game-state-map-terrain-type game-state-in)
+      ;;         (getf config-obj-in :map-terrain-type)
+      ;;       (game-state-map-terrain-seed game-state-in)
+      ;;         (or (getf config-obj-in :map-terrain-seed)
+      ;;             0)
+      ;;       (game-state-map-terrain-scale game-state-in)
+      ;;         (or (getf config-obj-in :map-terrain-scale)
+      ;;             1.0d0))
+
+      (let* ((config-teams (getf config-obj-in :teams))
+             (teams-arr-in (game-state-teams game-state-in)))
+        (unless config-teams
+          (return-from shallow-reload-game-state "Missing `:teams` in config file"))
+
+        ;; (setf (game-state-teams game-state-in) teams-arr-out)
+
+        (loop for cur-config-team in config-teams
+              for i from 0 do
+          (let ((config-color-triple (getf cur-config-team :color))
+
+                ;; (config-spawn-locations (getf cur-config-team :spawn-locations))
+                ;; (config-random-spawn-location-seed (getf cur-config-team :random-spawn-location-seed))
+                ;; (config-random-spawn-center (getf cur-config-team :random-spawn-center))
+                ;; (config-random-spawn-radius (getf cur-config-team :random-spawn-radius))
+                ;; (config-random-count (getf cur-config-team :random-count))
+
+                (config-built-in-settings (getf cur-config-team :built-in-settings)))
+            (unless config-color-triple
+              (return-from shallow-reload-game-state "No `:teams` > `:color` in config file"))
+
+            (let ((red-in (getf config-color-triple :r))
+                  (green-in (getf config-color-triple :g))
+                  (blue-in (getf config-color-triple :b))
+                  ;; (random-spawn-center-x (if config-random-spawn-center
+                  ;;                          (getf config-random-spawn-center :x)
+                  ;;                          0))
+                  ;; (random-spawn-center-y (if config-random-spawn-center
+                  ;;                          (getf config-random-spawn-center :y)
+                  ;;                          0))
+                  (low-health-thres-in (and config-built-in-settings
+                                            (getf config-built-in-settings :low-health-thres)))
+                  (heal-min-diff-in (and config-built-in-settings
+                                         (getf config-built-in-settings :heal-min-diff)))
+                  (aggression-balance-in (and config-built-in-settings
+                                              (getf config-built-in-settings :aggression-balance)))
+                  (self-preserve-chance-in (and config-built-in-settings
+                                                (getf config-built-in-settings :self-preserve-chance)))
+                  (wander-override-chance-in (and config-built-in-settings
+                                                  (getf config-built-in-settings :wander-override-chance))))
+              (unless red-in
+                (return-from shallow-reload-game-state "No `:teams` > `:color` > `:r` in config file"))
+              (unless blue-in
+                (return-from shallow-reload-game-state "No `:teams` > `:color` > `:b` in config file"))
+              (unless green-in
+                (return-from shallow-reload-game-state "No `:teams` > `:color` > `:g` in config file"))
+              ;; (unless random-spawn-center-x
+              ;;   (return-from shallow-reload-game-state "No `:teams` > `:random-spawn-center` > `:x` in config file"))
+              ;; (unless random-spawn-center-y
+              ;;   (return-from shallow-reload-game-state "No `:teams` > `:random-spawn-center` > `:y` in config file"))
+
+              (multiple-value-bind (r-default g-default b-default)
+                  (color-255-to-1000 red-in green-in blue-in)
+                (multiple-value-bind (r-reddish g-reddish b-reddish)
+                    (color-reddish r-default g-default b-default)
+                  (multiple-value-bind (r-greenish g-greenish b-greenish)
+                      (color-greenish r-default g-default b-default)
+                    (let ((team-default-color-id (--init-color r-default g-default b-default))
+                          (team-reddish-color-id (--init-color r-reddish g-reddish b-reddish))
+                          (team-greenish-color-id (--init-color r-greenish g-greenish b-greenish))
+                          (cur-team (aref teams-arr-in i)))
+                      (setf (team-color-default cur-team) (--init-color-pair charms/ll:COLOR_BLACK team-default-color-id)
+                            (team-color-hurting cur-team) (--init-color-pair charms/ll:COLOR_BLACK team-reddish-color-id)
+                            (team-color-healing cur-team) (--init-color-pair charms/ll:COLOR_BLACK team-greenish-color-id)
+                            (team-low-health-thres cur-team) (or low-health-thres-in
+                                                                 +DEFAULT_TEAM_LOW_HEALTH_THRES+)
+                            (team-heal-min-diff cur-team) (or heal-min-diff-in
+                                                              +DEFAULT_NPC_HEAL_MIN_DIFF+)
+                            (team-aggression-balance cur-team) (or aggression-balance-in
+                                                                   +DEFAULT_NPC_AGGRESSION_BALANCE+)
+                            (team-self-preserve-chance cur-team) self-preserve-chance-in
+                            (team-wander-override-chance cur-team) wander-override-chance-in)))))))))
+      )
+      (error (error-in)
+        (return-from shallow-reload-game-state (format nil "[ERROR] >> ~A" error-in)))))
 )
+
+;; ;; returns an new `game-state` from the `map-data` and `config.data.lisp` (does NOT set `first-tick-p` of the returned `game-state`)
+;; (defun load-existing-config-and-map (base-dir-path-in)
+;;   ;; TODO:
+;; )
 
 (declaim (inline game-state-running-p))
 (defun game-state-running-p (game-state-in)

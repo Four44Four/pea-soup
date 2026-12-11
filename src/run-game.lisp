@@ -1,5 +1,8 @@
 (in-package #:pea-soup)
 
+;; forward declare
+(declaim)
+
 (defun get-display-char-code-entity (entity-in)
   (let ((cur-health (entity-health entity-in)))
     (cond
@@ -106,14 +109,18 @@
     ret-entity)
 )
 
-(defun spawn-player (game-state-in
-                     map-x-in map-y-in
-                     team-id-in)
-  (setf (game-state-player-entity game-state-in)
-        (spawn-entity game-state-in
-                      map-x-in
-                      map-y-in
-                      team-id-in))
+(defun maybe-spawn-player (game-state-in player-spawn-map-x player-spawn-map-y)
+  (when (game-state-player-spawn-p game-state-in)
+    (multiple-value-bind (cur-spawn-map-x cur-spawn-map-y)
+        (get-next-available-pos (game-state-map-wall-data game-state-in) (game-state-map-chunks game-state-in)
+                                player-spawn-map-x player-spawn-map-y
+                                +MAP_WIDTH+)
+      (when cur-spawn-map-x
+        (setf (game-state-player-entity game-state-in)
+              (spawn-entity game-state-in
+                            cur-spawn-map-x
+                            cur-spawn-map-y
+                            (game-state-player-team-id game-state-in))))))
 )
 
 ;; attempts to move `entity-in` to `new-map-x` `new-map-y`
@@ -369,22 +376,13 @@
 
 ;; --------------------------------------------------------------------------------------------------------------------
 
-(defun on-first-game-frame (viewport-width-in viewport-height-in)
+(defun on-first-game-tick (viewport-width-in viewport-height-in)
   (let ((player-spawn-map-x (car (game-state-player-spawn-center *active-game-state*)))
         (player-spawn-map-y (cdr (game-state-player-spawn-center *active-game-state*)))
         (map-wall-data-in (game-state-map-wall-data *active-game-state*))
         (map-chunks-in (game-state-map-chunks *active-game-state*)))
 
-    (when (game-state-player-spawn-p *active-game-state*)
-      (multiple-value-bind (cur-spawn-map-x cur-spawn-map-y)
-          (get-next-available-pos (game-state-map-wall-data *active-game-state*) (game-state-map-chunks *active-game-state*)
-                                  player-spawn-map-x player-spawn-map-y
-                                  +MAP_WIDTH+)
-        (when cur-spawn-map-x
-          (spawn-player *active-game-state*
-                        cur-spawn-map-x
-                        cur-spawn-map-y
-                        *player-team-id*))))
+    (maybe-spawn-player *active-game-state* player-spawn-map-x player-spawn-map-y)
 
     ;; spawn NPCs
     (loop for cur-team across (game-state-teams *active-game-state*)
@@ -566,7 +564,7 @@
         (let ((player-entity (game-state-player-entity *active-game-state*)))
           (if player-entity
             (move-entity *active-game-state* player-entity
-                         (entity-map-x player-entity) (entity-map-y player-entity))
+                         (entity-map-x player-entity) (1- (entity-map-y player-entity)))
             (setf (game-state-cur-x *active-game-state*) (game-state-cur-x *active-game-state*)
                   (game-state-cur-y *active-game-state*) (clamp (1- (game-state-cur-y *active-game-state*))
                                                                 0
@@ -578,7 +576,7 @@
         (let ((player-entity (game-state-player-entity *active-game-state*)))
           (if player-entity
             (move-entity *active-game-state* player-entity
-                         (entity-map-x player-entity) (entity-map-y player-entity))
+                         (1- (entity-map-x player-entity)) (entity-map-y player-entity))
             (setf (game-state-cur-x *active-game-state*) (clamp (1- (game-state-cur-x *active-game-state*))
                                                                 0
                                                                 max-cam-map-x)
@@ -590,7 +588,7 @@
         (let ((player-entity (game-state-player-entity *active-game-state*)))
           (if player-entity
             (move-entity *active-game-state* player-entity
-                         (entity-map-x player-entity) (entity-map-y player-entity))
+                         (entity-map-x player-entity) (1+ (entity-map-y player-entity)))
             (setf (game-state-cur-x *active-game-state*) (game-state-cur-x *active-game-state*)
                   (game-state-cur-y *active-game-state*) (clamp (1+ (game-state-cur-y *active-game-state*))
                                                                 0
@@ -602,7 +600,7 @@
         (let ((player-entity (game-state-player-entity *active-game-state*)))
           (if player-entity
             (move-entity *active-game-state* player-entity
-                         (entity-map-x player-entity) (entity-map-y player-entity))
+                         (1+ (entity-map-x player-entity)) (entity-map-y player-entity))
             (setf (game-state-cur-x *active-game-state*) (clamp (1+ (game-state-cur-x *active-game-state*))
                                                                 0
                                                                 max-cam-map-x)

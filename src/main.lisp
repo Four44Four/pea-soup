@@ -134,7 +134,7 @@
                                       (max-cam-map-x (1- (- +MAP_WIDTH+ viewport-width)))
                                       (max-cam-map-y (1- (- +MAP_HEIGHT+ viewport-height))))
                                   (when (and player-entity
-                                             (or (game-state-first-frame-p *active-game-state*)
+                                             (or (game-state-first-tick-p *active-game-state*)
                                                  resized-p
                                                  (game-state-redraw-whole-screen-p *active-game-state*)))
                                     (setf (game-state-cur-x *active-game-state*) (clamp (- (entity-map-x player-entity) (ash viewport-width -1))
@@ -145,12 +145,12 @@
                                                                                         max-cam-map-x))))))
 
                             (when (game-state-running-p *active-game-state*)
-                              (when (or (game-state-first-frame-p *active-game-state*)
+                              (when (or (game-state-first-tick-p *active-game-state*)
                                         (game-state-redraw-whole-screen-p *active-game-state*)
                                         resized-p)
-                                (when (game-state-first-frame-p *active-game-state*)
-                                  (setf (game-state-first-frame-p *active-game-state*) nil)
-                                  (on-first-game-frame viewport-width viewport-height))
+                                (when (game-state-first-tick-p *active-game-state*)
+                                  (setf (game-state-first-tick-p *active-game-state*) nil)
+                                  (on-first-game-tick viewport-width viewport-height))
                                 ;; redraw entire pad
                                 (charms/ll:pnoutrefresh (game-state-map-pad *active-game-state*)
                                                         (game-state-cur-y *active-game-state*)

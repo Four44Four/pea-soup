@@ -13,6 +13,6 @@
                              (:file "timer-util")
                              (:file "ui-util")
                              (:file "game-state")
-                             (:file "ui-screens")
                              (:file "run-game")
+                             (:file "ui-screens")
                              (:file "main")))))
