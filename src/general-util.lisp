@@ -1,6 +1,10 @@
 (in-package #:pea-soup)
 
+;; to be assigned in `main`
+(defvar +BASE_DIR+ nil)
 (defvar +LOG_REL_FILE_PATH+ "logs/test.log")
+(defvar +MAP_REL_FILE_PATH+ "map-data.bmp")
+(defvar +ENTITIES_REL_FILE_PATH+ "entities.data.lisp")
 (defvar +CONFIG_REL_FILE_PATH+ "config.data.lisp")
 
 (deftype direction ()
@@ -48,9 +52,52 @@
       (finish-output file-strm)))
 )
 
+(defun get-dir-path-basename (path-in)
+  (let* ((path-str (namestring path-in))
+         (path-length (length path-str)))
+    (when (plusp path-length)
+      ;; ignore trailing slash if present
+      (let* ((end (if (char= (char path-str (1- path-length)) #\/)
+                      (1- path-length)
+                      path-length))
+             (start (position #\/ path-str :end end :from-end t)))
+        (subseq path-str (if start (1+ start) 0) end))))
+)
+
 ;; returns an array of `(cons <file-basename-str> <full-path>)`
-(defun get-dir-file-names-or-create (dir-path-in)
-  ;; TODO:
+(defun get-dir-subdir-names-or-create (dir-path-in)
+  (let* ((dir-path-in (uiop:ensure-directory-pathname dir-path-in))
+         (_ (ensure-directories-exist dir-path-in))
+         (subdirs (uiop:subdirectories dir-path-in))
+         (ret-arr (make-array (length subdirs)
+                              :element-type '(or null (cons string pathname))
+                              :initial-element nil)))
+    (loop for cur-filepath in subdirs
+          for i from 0 do
+      (setf (svref ret-arr i)
+            (cons (get-dir-path-basename cur-filepath)
+                  cur-filepath)))
+    ret-arr)
+)
+
+;; returns `file-basename-in` as a path appended with a number depending on how many filename collisions are found in `dir-path-in`
+(defun get-unique-filename (dir-path-in file-basename-in file-ext directory-p)
+  (let ((dir-path-in (uiop:ensure-directory-pathname dir-path-in)))
+    (loop for i from 0
+          for cur-filename = (if (zerop i)
+                               file-basename-in
+                               (format nil "~A-~D" file-basename-in i))
+          for cur-filepath = (if directory-p
+                               (make-pathname :directory (append (pathname-directory dir-path-in)
+                                                                 (list cur-filename))
+                                              :name nil
+                                              :type nil)
+
+                               (make-pathname :name cur-filename
+                                              :type file-ext
+                                              :defaults dir-path-in))
+          unless (probe-file cur-filepath)
+            return cur-filepath))
 )
 
 ;; ---------------------------------------------------------------------------------------------------------
@@ -65,6 +112,10 @@
 
 (defvar +ALMOST_BLACK_ID+ 0)
 (defvar +FLOOR_COLOR_PAIR+ nil)
+
+(defvar +ALMOST_WHITE_ID+ 0)
+(defvar +WHITE_BG_COLOR_PAIR+ nil)
+(defvar +WHITE_FG_COLOR_PAIR+ nil)
 
 (defvar *cur-available-color-id* +GAME_RESET_AVAILABLE_COLOR_ID+)
 (defvar *cur-available-color-pair-id* +GAME_RESET_AVAILABLE_COLOR_PAIR_ID+)
@@ -108,6 +159,12 @@
 
   (setq +YELLOW1_ID+ (--init-color 467 420 239))
   (setq +WALL_COLOR_PAIR+ (--init-color-pair charms/ll:COLOR_BLACK +YELLOW1_ID+))
+
+  (multiple-value-bind (r g b)
+      (color-255-to-1000 223 214 241)
+    (setq +ALMOST_WHITE_ID+ (--init-color r g b))
+    (setq +WHITE_BG_COLOR_PAIR+ (--init-color-pair +ALMOST_BLACK_ID+ +ALMOST_WHITE_ID+))
+    (setq +WHITE_FG_COLOR_PAIR+ (--init-color-pair +ALMOST_WHITE_ID+ +NO_COLOR_ID+)))
 )
 
 ;; converts 0-255 rgb to 0-1000 rgb

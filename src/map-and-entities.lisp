@@ -42,6 +42,24 @@
   (prev-display-wall-p nil)
 )
 
+(defun entity-to-plist (entity-in)
+  (list :id (entity-id entity-in)
+        :map-x (entity-map-x entity-in)
+        :map-y (entity-map-y entity-in)
+        :team-id (entity-team-id entity-in)
+        :chunk-active-tiles-idx (entity-chunk-active-tiles-idx entity-in)
+        :state (entity-state entity-in)
+        :health (entity-health entity-in)
+        :prev-map-x (entity-prev-map-x entity-in)
+        :prev-map-y (entity-prev-map-y entity-in)
+        :prev-display-wall-p (entity-prev-display-wall-p entity-in))
+)
+
+(declaim (inline plist-to-entity))
+(defun plist-to-entity (plist-entity-in)
+  (apply #'make-entity plist-entity-in)
+)
+
 (defstruct map-chunk
   (entity-data (make-array '(0 0) :element-type 'entity-id)
                :type (simple-array entity-id (* *)))

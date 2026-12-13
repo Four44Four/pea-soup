@@ -436,6 +436,22 @@
       (write-char #\Newline strm-in)))
 )
 
+;; returns non-`nil` if successfully created a new file at `path-in` or overwrote an exising one at `path-in`
+;;      or `nil` if it already exists `path-in` and was not able to overwrite it
+(defun create-data-file (path-in overwrite-p val-in)
+  (when (or (not (probe-file path-in))
+            overwrite-p)
+    (with-open-file (strm-in path-in :direction :output
+                                     :if-exists :supersede
+                                     :if-does-not-exist :create
+                                     :external-format :utf-8)
+      (file-position strm-in (file-length strm-in))
+      (serialize-thing-into-stream strm-in val-in 1)
+      (write-char #\Newline strm-in))
+    t)
+  
+)
+
 ;; serializes `thing-in` into a data file at `path-in`
 ;; returns `t` if succeeds
 ;;      or `nil` if failed (due to `path-in` being unwritable, or `path-in` already having a file when `overwrite-p` is omitted/`nil`)

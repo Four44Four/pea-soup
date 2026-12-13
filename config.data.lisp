@@ -71,8 +71,8 @@
 ;;              - If `nil`:
 ;;                 - Will never wander instead of moving towards and ally or enemy
 (:config-version 7
- :has-player nil
- :player-team 0
+ :has-player t
+ :player-team 1
  :player-spawn-center (:x 20 :y 30)
  :tick-seconds-delay 0.25
  :npc-behavior-random-seed 1

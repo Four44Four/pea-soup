@@ -4,7 +4,6 @@
 (defconstant +REFRESH_DELTA_TIME+ (float (/ internal-time-units-per-second +REFRESH_FPS+)
                                          1.0f0))
 
-(defvar +BASE_DIR+ nil)
 (defparameter *lisp-source-dir* (asdf:system-source-directory :pea-soup))
 
 (cffi:defcfun ("setlocale" --setlocale) :string
@@ -66,10 +65,10 @@
             (charms:enable-raw-input :interpret-control-characters t)
             (charms:enable-non-blocking-mode charms:*standard-window*)
 
-            (init-base-colors)
-            (init-menus-elements +BASE_DIR+)
+            (handler-case (progn
+              (init-base-colors)
+              (init-menus-elements)
 
-            (handler-case
               (let* ((main-window charms:*standard-window*)
                      (main-window-ptr (charms::window-pointer main-window))
                      (get-next-char-code-fn #'(lambda ()
@@ -134,7 +133,7 @@
                                       (max-cam-map-x (1- (- +MAP_WIDTH+ viewport-width)))
                                       (max-cam-map-y (1- (- +MAP_HEIGHT+ viewport-height))))
                                   (when (and player-entity
-                                             (or (game-state-first-tick-p *active-game-state*)
+                                             (or ;(game-state-first-tick-p *active-game-state*)
                                                  resized-p
                                                  (game-state-redraw-whole-screen-p *active-game-state*)))
                                     (setf (game-state-cur-x *active-game-state*) (clamp (- (entity-map-x player-entity) (ash viewport-width -1))
@@ -145,12 +144,13 @@
                                                                                         max-cam-map-x))))))
 
                             (when (game-state-running-p *active-game-state*)
-                              (when (or (game-state-first-tick-p *active-game-state*)
+                              (when (or ;(game-state-first-tick-p *active-game-state*)
                                         (game-state-redraw-whole-screen-p *active-game-state*)
                                         resized-p)
-                                (when (game-state-first-tick-p *active-game-state*)
-                                  (setf (game-state-first-tick-p *active-game-state*) nil)
-                                  (on-first-game-tick viewport-width viewport-height))
+                                ;; (when (game-state-first-tick-p *active-game-state*)
+                                ;;   (setf (game-state-first-tick-p *active-game-state*) nil)
+                                ;;   (on-first-game-tick viewport-width viewport-height))
+                                
                                 ;; redraw entire pad
                                 (charms/ll:pnoutrefresh (game-state-map-pad *active-game-state*)
                                                         (game-state-cur-y *active-game-state*)
@@ -163,7 +163,7 @@
                                 (charms/ll:doupdate)))
 
                             ))))
-                    (sdl2:delay 1))))
+                    (sdl2:delay 1)))))
               (error (error-in)
                 ;; (format t "~&[ERROR] >> ~A~%" error-in)
                 (print-to-log-file "~%~A~%" error-in)

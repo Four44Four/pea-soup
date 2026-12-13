@@ -68,11 +68,62 @@
 
 (defvar +CONFIG_VERSION+ 7)
 
+(defun init-spawn-entities (game-state-in player-team-id-in)
+  (let ((player-spawn-map-x (car (game-state-player-spawn-center game-state-in)))
+        (player-spawn-map-y (cdr (game-state-player-spawn-center game-state-in)))
+        (map-wall-data-in (game-state-map-wall-data game-state-in))
+        (map-chunks-in (game-state-map-chunks game-state-in)))
+
+    (maybe-spawn-player game-state-in player-team-id-in player-spawn-map-x player-spawn-map-y)
+
+    ;; spawn NPCs
+    (loop for cur-team across (game-state-teams game-state-in)
+          for i from 0 do
+      (let ((cur-spawn-locations (team-spawn-locations cur-team)))
+        (if cur-spawn-locations
+          ;; specified discrete spawn locations from config
+          (loop for j from 0 below (length cur-spawn-locations) by 2 do
+            (multiple-value-bind (cur-spawn-map-x cur-spawn-map-y)
+                (get-next-available-pos map-wall-data-in map-chunks-in
+                                        (aref cur-spawn-locations j)
+                                        (aref cur-spawn-locations (1+ j))
+                                        +MAP_WIDTH+)
+              (when cur-spawn-map-x
+                (spawn-entity game-state-in
+                              cur-spawn-map-x
+                              cur-spawn-map-y
+                              i))))
+          ;; no discrete spawn locations from config: random spawn in a radius at a center
+          (let* ((cur-random-spawn-radius (team-random-spawn-radius cur-team))
+                 (cur-random-spawn-center (team-random-spawn-center cur-team))
+                 (cur-random-spawn-center-x (car cur-random-spawn-center))
+                 (cur-random-spawn-center-y (cdr cur-random-spawn-center))
+                 (cur-random-spawn-location-seed (team-random-spawn-location-seed cur-team)))
+            (dotimes (j (team-random-count cur-team))
+              (let ((entity-spawn-map-x (+ cur-random-spawn-center-x (- (random (1+ (* 2 cur-random-spawn-radius)) cur-random-spawn-location-seed)
+                                                                        cur-random-spawn-radius)))
+                    (entity-spawn-map-y (+ cur-random-spawn-center-y (- (random (1+ (* 2 cur-random-spawn-radius)) cur-random-spawn-location-seed)
+                                                                        cur-random-spawn-radius))))
+                (multiple-value-bind (cur-spawn-map-x cur-spawn-map-y)
+                    (get-next-available-pos map-wall-data-in map-chunks-in
+                                            entity-spawn-map-x entity-spawn-map-y
+                                            +MAP_WIDTH+)
+                  (when cur-spawn-map-x
+                    (spawn-entity game-state-in
+                                  cur-spawn-map-x
+                                  cur-spawn-map-y
+                                  i)))))))))
+    )
+)
+
 ;; returns `(values :config-ver-mismatch <mismatch-string>)` if the `:config-version` from `config-obj-in` does not match `+CONFIG_VERSION+`
 ;;      or `(values :missing-required-key <missing-key-string>)` if a required key is missing
 ;;      or `(values :misc-error <error-message-string>)` if some other error occurs while loading config-file
 ;;      or `(values nil nil)` otherwise
-(defun load-config (config-file-path-in game-state-in)
+(defun load-config (base-dir-path-in config-file-path-in map-file-path-in entities-file-path-in game-state-in)
+  (unless (probe-file config-file-path-in)
+    (return-from load-config (values :misc-error (format nil "Missing config file at ~A" config-file-path-in))))
+
   (let ((config-obj-in (parse-data-file config-file-path-in)))
     (handler-case (progn
       (let ((config-version-in (getf config-obj-in :config-version)))
@@ -83,13 +134,11 @@
                                            (format nil "Required config version is `~A`, found config version `~A` in file (read documentation on changes)"
                                                        +CONFIG_VERSION+ config-version-in)))))
 
+      (setf (game-state-base-dir-path game-state-in)
+            base-dir-path-in)
+
       (setf (game-state-player-spawn-p game-state-in)
             (getf config-obj-in :has-player))
-
-      (let ((player-id-in (getf config-obj-in :player-team)))
-        (if player-id-in
-          (setf (game-state-player-team-id game-state-in) player-id-in)
-          (setf (game-state-player-team-id game-state-in) 0)))
 
       (let ((player-spawn-center-in (getf config-obj-in :player-spawn-center)))
         (if player-spawn-center-in
@@ -225,7 +274,46 @@
                                        :aggression-balance (or aggression-balance-in
                                                                +DEFAULT_NPC_AGGRESSION_BALANCE+)
                                        :self-preserve-chance self-preserve-chance-in
-                                       :wander-override-chance wander-override-chance-in)))))))))))
+                                       :wander-override-chance wander-override-chance-in))))))))))
+
+      (setf (game-state-map-pad game-state-in)
+            (charms/ll:newpad +MAP_WIDTH+ +MAP_HEIGHT+))
+
+      (setf (game-state-map-chunks game-state-in)
+            (create-chunks +CHUNKS_PER_COL+ +CHUNKS_PER_ROW+ +CHUNK_AREA+))
+
+      (if map-file-path-in
+        ;; recreate map-wall-data from `map-file-path-in` if it exists
+        (let ((parsed-map-data (bmp-to-bit-array map-file-path-in)))
+          (if (stringp parsed-map-data)
+            (return-from load-config (values :misc-error (format nil "Error occurred while parsing `~A`: ~A" map-file-path-in parsed-map-data)))
+            (setf (game-state-map-wall-data game-state-in)
+                  parsed-map-data)))
+        ;; generate new map data from `config-obj-in` if no map file is provided
+        (setf (game-state-map-wall-data game-state-in)
+              (generate-map-wall-data +MAP_WIDTH+ +MAP_HEIGHT+
+                                      (game-state-map-terrain-type game-state-in)
+                                      (game-state-map-terrain-seed game-state-in)
+                                      (game-state-map-terrain-scale game-state-in))))
+
+      (populate-map-pad game-state-in)
+
+      (if entities-file-path-in
+        ;; spawn from `entities-file-path-in` if it exists
+        (let* ((entities-obj-in (parse-data-file entities-file-path-in))
+               (cur-entity-id-in (getf entities-obj-in :cur-entity-id))
+               (player-id-in (getf entities-obj-in :player-id))
+               (entities-in (getf entities-obj-in :entities)))
+          (dolist (cur-plist-entity entities-in)
+            (spawn-entity-direct game-state-in (plist-to-entity cur-plist-entity)))
+          (when player-id-in
+            (setf (game-state-player-entity game-state-in) (svref (game-state-entities game-state-in)
+                                                                  player-id-in)))
+          (setf (game-state-cur-entity-id game-state-in)
+                cur-entity-id-in))
+        ;; spawn entities from `config-obj-in` if no entitites file is provided
+        (init-spawn-entities game-state-in (or (getf config-obj-in :player-team)
+                                               0))))
       (error (error-in)
         (return-from load-config (values :misc-error (format nil "Error occurred: ~A" error-in)))))
     (values nil nil))
@@ -253,10 +341,9 @@
   ;; these represent the top left corner of the map as the "camera"
   (cur-x 0 :type fixnum)
   (cur-y 0 :type fixnum)
-  (redraw-whole-screen-p nil :type boolean)
+  (redraw-whole-screen-p t :type boolean)
   (redraw-p nil :type boolean)
   (player-entity nil :type (or null entity)) ;; can be `nil`
-  (player-team-id -1 :type fixnum)
   (entities (make-array #.+ENTITY_ID_MAX+ :element-type '(or null entity) :initial-element nil)
             :type (simple-array (or null entity) (#.+ENTITY_ID_MAX+)))
   (cur-entity-id 0 :type entity-id) ;; starts at 1+ this value
@@ -274,7 +361,7 @@
   (map-terrain-scale nil :type (or null double-float))
 
   (paused nil :type boolean)
-  (first-tick-p t :type boolean)
+  ;; (first-tick-p t :type boolean)
 )
 
 (defun populate-map-pad (game-state-in)
@@ -291,40 +378,14 @@
             (charms/ll:mvwaddch map-pad y x +WALL_DEFAULT_CHAR_CODE+))))))
 )
 
-;; if successful:
-;;   returns a newly initialized `game-state` from the config at `base-dir-path-in` (DOES set `first-tick-p` of the returned `game-state`)
-;; else:
-;;   returns an error string
-(defun init-game-state (base-dir-path-in)
-  (let ((config-path-in (merge-pathnames +CONFIG_REL_FILE_PATH+ base-dir-path-in))
-        (ret-game-state (make-game-state)))
-    ;; read config from disk
-    (multiple-value-bind (error-keyword error-str)
-        (load-config config-path-in ret-game-state)
-      (when error-keyword
-        (return-from init-game-state error-str)))
-    ;; initialize `ret-game-state`'s `map-wall-data` and `map-chunks` from the loaded values
-    (setf (game-state-map-wall-data ret-game-state)
-            (generate-map-wall-data +MAP_WIDTH+ +MAP_HEIGHT+
-                                    (game-state-map-terrain-type ret-game-state)
-                                    (game-state-map-terrain-seed ret-game-state)
-                                    (game-state-map-terrain-scale ret-game-state))
-
-          (game-state-map-chunks ret-game-state)
-            (create-chunks +CHUNKS_PER_COL+ +CHUNKS_PER_ROW+ +CHUNK_AREA+)
-
-          (game-state-map-pad ret-game-state)
-            (charms/ll:newpad +MAP_WIDTH+ +MAP_HEIGHT+))
-    ret-game-state)
-)
-
 ;; if an error occurred while reloading:
 ;;   returns a string with an error message
 ;; else:
 ;;   returns `nil`
 ;; mutates `game-state-in` in-place
-(defun shallow-reload-game-state (base-dir-path-in game-state-in)
-  (let* ((config-obj-in (parse-data-file (merge-pathnames +CONFIG_REL_FILE_PATH+ base-dir-path-in))))
+(defun shallow-reload-game-state (game-state-in)
+  (let ((config-obj-in (parse-data-file (merge-pathnames +CONFIG_REL_FILE_PATH+ (game-state-base-dir-path game-state-in))))
+        (prev-player-spawn-p (game-state-player-spawn-p game-state-in)))
     (handler-case (progn
       (let ((config-version-in (getf config-obj-in :config-version)))
         (unless config-version-in
@@ -335,10 +396,11 @@
       (setf (game-state-player-spawn-p game-state-in)
             (getf config-obj-in :has-player))
 
-      (let ((player-id-in (getf config-obj-in :player-team)))
-        (if player-id-in
-          (setf (game-state-player-team-id game-state-in) player-id-in)
-          (setf (game-state-player-team-id game-state-in) 0)))
+      (when (game-state-player-entity game-state-in)
+        (let ((player-team-id-in (getf config-obj-in :player-team)))
+          (if player-team-id-in
+            (setf (entity-team-id (game-state-player-entity game-state-in)) player-team-id-in)
+            (setf (entity-team-id (game-state-player-entity game-state-in)) 0))))
 
       (let ((player-spawn-center-in (getf config-obj-in :player-spawn-center)))
         (if player-spawn-center-in
@@ -450,16 +512,49 @@
                                                                    +DEFAULT_NPC_AGGRESSION_BALANCE+)
                             (team-self-preserve-chance cur-team) self-preserve-chance-in
                             (team-wander-override-chance cur-team) wander-override-chance-in)))))))))
-      )
+        ;; maybe spawn player (player-spawn-p was `nil` before but is non-`nil` now
+        (when (and (not prev-player-spawn-p)
+                   (game-state-player-spawn-p game-state-in))
+          (maybe-spawn-player game-state-in
+                              (or (getf config-obj-in :player-team)
+                                  0)
+                              (car (game-state-player-spawn-center game-state-in))
+                              (cdr (game-state-player-spawn-center game-state-in))))
+        ;; kill and remove player (player-spawn-p is `nil` and there is an alive player)
+        (let ((player-entity (game-state-player-entity game-state-in)))
+          (when (and player-entity
+                     (not (game-state-player-spawn-p game-state-in)))
+            (setf (entity-health player-entity)
+                  0)
+            (visual-update-entity game-state-in player-entity)
+            (maybe-remove-dead-entity game-state-in player-entity))))
       (error (error-in)
         (return-from shallow-reload-game-state (format nil "[ERROR] >> ~A" error-in)))))
+
+  nil
 )
 
-;; ;; returns an new `game-state` from the `map-data` and `config.data.lisp` (does NOT set `first-tick-p` of the returned `game-state`)
-;; ;;      or a string containing the error message if an error occurred
-;; (defun load-existing-config-and-map (base-dir-path-in)
-;;   ;; TODO:
-;; )
+;; returns an new `game-state` from the `map-data.bmp` and `config.data.lisp`
+;;      or a string containing the error message if an error occurred
+(defun load-existing-config-data (base-dir-path-in ignore-save-data-p)
+  (let* ((config-path-in (merge-pathnames +CONFIG_REL_FILE_PATH+ base-dir-path-in))
+         (map-path-in (merge-pathnames +MAP_REL_FILE_PATH+ base-dir-path-in))
+         (entities-path-in (merge-pathnames +ENTITIES_REL_FILE_PATH+ base-dir-path-in))
+         (ret-game-state (make-game-state)))
+    ;; read config from disk
+    (multiple-value-bind (error-keyword error-str)
+        (load-config (pathname base-dir-path-in) config-path-in
+                     (if ignore-save-data-p
+                       nil
+                       (and (probe-file map-path-in) map-path-in))
+                     (if ignore-save-data-p
+                       nil
+                       (and (probe-file entities-path-in) entities-path-in))
+                     ret-game-state)
+      (when error-keyword
+        (return-from load-existing-config-data error-str)))
+    ret-game-state)
+)
 
 (declaim (inline game-state-running-p))
 (defun game-state-running-p (game-state-in)

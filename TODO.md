@@ -1,8 +1,8 @@
 # Sprint 3
  - Main menu:
 ```
- > Saves
- New game
+ > New game
+ Saved games
  Generate behavior model
  Help
  About
@@ -41,15 +41,10 @@
 
  Resume
  Save game
- Save new game
  Open config file
  Reload config file
 ```
   - `Save game`/`Save new game` will trigger dumping map and entity data to a `map-data` file
-  - `Save new game` will trigger a dialog asking "Game folder path: <input-box>" to grab the directory the player intends to save to
-      - if exists and is not empty: ask "Do you want to overwrite this folder's game contents ?"
-      - if not exists: create the target directory
-      - Then serialize the current `config.data.lisp` and the `map-data` for this game
   - `Open config file` may trigger a "Save this game first" dialogue with an "Ok" button
      - It will open the OS's default text editor on that game's `config.data.lisp` file
   - `Reload config file`

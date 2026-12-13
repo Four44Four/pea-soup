@@ -337,3 +337,45 @@
 ;;   (incremental-top-level-parse-data-file "test/configs/test30-config.data.lisp"
 ;;     #'(lambda (key-in value-in))))
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+(test-equal "create-data-file 1" :what
+  (let ((target-file-rel-path "test/configs/test31-config.data.lisp"))
+    (when (probe-file target-file-rel-path)
+      (delete-file target-file-rel-path))
+    (create-data-file target-file-rel-path nil :what)
+    (parse-data-file target-file-rel-path)))
+
+(test-equal "create-data-file 2" t
+  (let ((target-file-rel-path "test/configs/test31-config.data.lisp"))
+    (when (probe-file target-file-rel-path)
+      (delete-file target-file-rel-path))
+    (create-data-file target-file-rel-path nil :what)))
+
+(test-equal "create-data-file 3" "hello"
+  (let ((target-file-rel-path "test/configs/test32-config.data.lisp"))
+    (--overwrite-file-with-contents target-file-rel-path "hello")
+    (create-data-file target-file-rel-path nil :what)
+    (parse-data-file target-file-rel-path)))
+
+(test-equal "create-data-file 4" nil
+  (let ((target-file-rel-path "test/configs/test32-config.data.lisp"))
+    (--overwrite-file-with-contents target-file-rel-path "hello")
+    (create-data-file target-file-rel-path nil :what)))
+
+(test-equal "create-data-file 5" t
+  (let ((target-file-rel-path "test/configs/test33-config.data.lisp"))
+    (--overwrite-file-with-contents target-file-rel-path "hiii")
+    (create-data-file target-file-rel-path t :what)))
+
+(test-equal "create-data-file 6" :what
+  (let ((target-file-rel-path "test/configs/test33-config.data.lisp"))
+    (--overwrite-file-with-contents target-file-rel-path "hiii")
+    (create-data-file target-file-rel-path t :what)
+    (parse-data-file target-file-rel-path)))
+
+(test-equal "create-data-file 7" '(:what "is" :going "on")
+  (let ((target-file-rel-path "test/configs/test34-config.data.lisp"))
+    (--overwrite-file-with-contents target-file-rel-path '(t "hi" 67))
+    (create-data-file target-file-rel-path t '(:what "is" :going "on"))
+    (parse-data-file target-file-rel-path)))

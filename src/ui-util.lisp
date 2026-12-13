@@ -21,7 +21,6 @@
 (defstruct ui-state
   (elements (make-array 0 :element-type 'ui-element :adjustable t :fill-pointer 0)
             :type (array ui-element (*)))
-  (default-elements-length 0 :type fixnum)
   (focused-element-idx 0 :type fixnum)
 )
 

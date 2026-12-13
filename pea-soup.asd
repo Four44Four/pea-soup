@@ -6,13 +6,14 @@
                (:module "src"
                 :serial t
                 :components ((:file "general-util")
+                             (:file "bmp-util")
                              (:file "data-file-parser")
                              (:file "map-and-entities")
                              (:file "entity-context-util")
                              (:file "keyed-min-heap")
                              (:file "timer-util")
                              (:file "ui-util")
-                             (:file "game-state")
                              (:file "run-game")
+                             (:file "game-state")
                              (:file "ui-screens")
                              (:file "main")))))

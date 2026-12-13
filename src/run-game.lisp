@@ -1,8 +1,5 @@
 (in-package #:pea-soup)
 
-;; forward declare
-(declaim)
-
 (defun get-display-char-code-entity (entity-in)
   (let ((cur-health (entity-health entity-in)))
     (cond
@@ -88,6 +85,15 @@
           t))
 )
 
+(defun spawn-entity-direct (game-state-in entity-in)
+  (setf (svref (game-state-entities game-state-in)
+               (entity-id entity-in))
+        entity-in)
+  (chunk-insert (game-state-map-chunks game-state-in) entity-in
+                (entity-map-x entity-in) (entity-map-y entity-in))
+  (visual-move-entity game-state-in entity-in)
+)
+
 ;; creates a new entity and renders it on `game-state-in`'s map-pad at `map-x-in` `map-y-in` with `team-id-in`
 ;; returns the created entity instance
 ;;   modifies `game-state-in` as a side effect
@@ -100,16 +106,11 @@
          (ret-entity (make-entity :id cur-entity-id
                                   :map-x map-x-in :map-y map-y-in
                                   :team-id team-id-in)))
-    (setf (svref (game-state-entities game-state-in)
-                  cur-entity-id)
-          ret-entity)
-    (chunk-insert (game-state-map-chunks game-state-in) ret-entity
-                  map-x-in map-y-in)
-    (visual-move-entity game-state-in ret-entity)
+    (spawn-entity-direct game-state-in ret-entity)
     ret-entity)
 )
 
-(defun maybe-spawn-player (game-state-in player-spawn-map-x player-spawn-map-y)
+(defun maybe-spawn-player (game-state-in player-team-id-in player-spawn-map-x player-spawn-map-y)
   (when (game-state-player-spawn-p game-state-in)
     (multiple-value-bind (cur-spawn-map-x cur-spawn-map-y)
         (get-next-available-pos (game-state-map-wall-data game-state-in) (game-state-map-chunks game-state-in)
@@ -120,7 +121,7 @@
               (spawn-entity game-state-in
                             cur-spawn-map-x
                             cur-spawn-map-y
-                            (game-state-player-team-id game-state-in))))))
+                            player-team-id-in)))))
 )
 
 ;; attempts to move `entity-in` to `new-map-x` `new-map-y`
@@ -252,7 +253,6 @@
       (visual-update-entity game-state-in cur-entity)))
 )
 
-
 ;; attacks an enemy entity from `adjacent-data-in` if one was present
 ;; returns `nil` if no entity was found for this step
 ;;      or a direction that was found
@@ -375,54 +375,6 @@
 )
 
 ;; --------------------------------------------------------------------------------------------------------------------
-
-(defun on-first-game-tick (viewport-width-in viewport-height-in)
-  (let ((player-spawn-map-x (car (game-state-player-spawn-center *active-game-state*)))
-        (player-spawn-map-y (cdr (game-state-player-spawn-center *active-game-state*)))
-        (map-wall-data-in (game-state-map-wall-data *active-game-state*))
-        (map-chunks-in (game-state-map-chunks *active-game-state*)))
-
-    (maybe-spawn-player *active-game-state* player-spawn-map-x player-spawn-map-y)
-
-    ;; spawn NPCs
-    (loop for cur-team across (game-state-teams *active-game-state*)
-          for i from 0 do
-      (let ((cur-spawn-locations (team-spawn-locations cur-team)))
-        (if cur-spawn-locations
-          ;; specified discrete spawn locations from config
-          (loop for j from 0 below (length cur-spawn-locations) by 2 do
-            (multiple-value-bind (cur-spawn-map-x cur-spawn-map-y)
-                (get-next-available-pos map-wall-data-in map-chunks-in
-                                        (aref cur-spawn-locations j)
-                                        (aref cur-spawn-locations (1+ j))
-                                        +MAP_WIDTH+)
-              (when cur-spawn-map-x
-                (spawn-entity *active-game-state*
-                              cur-spawn-map-x
-                              cur-spawn-map-y
-                              i))))
-          ;; no discrete spawn locations from config: random spawn in a radius at a center
-          (let* ((cur-random-spawn-radius (team-random-spawn-radius cur-team))
-                 (cur-random-spawn-center (team-random-spawn-center cur-team))
-                 (cur-random-spawn-center-x (car cur-random-spawn-center))
-                 (cur-random-spawn-center-y (cdr cur-random-spawn-center))
-                 (cur-random-spawn-location-seed (team-random-spawn-location-seed cur-team)))
-            (dotimes (j (team-random-count cur-team))
-              (let ((entity-spawn-map-x (+ cur-random-spawn-center-x (- (random (1+ (* 2 cur-random-spawn-radius)) cur-random-spawn-location-seed)
-                                                                        cur-random-spawn-radius)))
-                    (entity-spawn-map-y (+ cur-random-spawn-center-y (- (random (1+ (* 2 cur-random-spawn-radius)) cur-random-spawn-location-seed)
-                                                                        cur-random-spawn-radius))))
-                (multiple-value-bind (cur-spawn-map-x cur-spawn-map-y)
-                    (get-next-available-pos map-wall-data-in map-chunks-in
-                                            entity-spawn-map-x entity-spawn-map-y
-                                            +MAP_WIDTH+)
-                  (when cur-spawn-map-x
-                    (spawn-entity *active-game-state*
-                                  cur-spawn-map-x
-                                  cur-spawn-map-y
-                                  i)))))))))
-    )
-)
 
 (defun tick-all-entities ()
   (regen-all-entities *active-game-state*)
